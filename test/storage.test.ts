@@ -38,6 +38,11 @@ function fakeVault() {
   return {
     files,
     folders,
+    fileManager: {
+      async trashFile(file: TFile): Promise<boolean> {
+        return files.delete(file.path);
+      },
+    },
     getAbstractFileByPath(path: string) {
       const entry = files.get(path);
       if (entry) return entry.file;
@@ -168,7 +173,7 @@ test('Markdown note files round-trip the complete note', async () => {
   try {
     const { NoteFileStore } = await import('../src/storage');
     const { normalizeNote } = await import('../src/data');
-    const store = new NoteFileStore({ vault } as never, 'My Board');
+    const store = new NoteFileStore({ vault, fileManager: vault.fileManager } as never, 'My Board');
     const original = normalizeNote(
       note({
         checklist: [{ text: 'Milk', checked: true, indent: 1 }],
@@ -226,7 +231,7 @@ test('loading keeps the newest duplicate and adopts plain Markdown files', async
     );
     await vault.create('My Board/Hand written.md', 'Just some text');
 
-    const store = new NoteFileStore({ vault } as never, 'My Board');
+    const store = new NoteFileStore({ vault, fileManager: vault.fileManager } as never, 'My Board');
     const loaded = await store.load();
     assert.equal(loaded.conflicts, 1);
     assert.equal(loaded.adopted, 1);
@@ -252,7 +257,7 @@ test('sync writes only changed notes and deletes removed ones', async () => {
   try {
     const { NoteFileStore } = await import('../src/storage');
     const { normalizeNote } = await import('../src/data');
-    const store = new NoteFileStore({ vault } as never, 'My Board');
+    const store = new NoteFileStore({ vault, fileManager: vault.fileManager } as never, 'My Board');
     const a = normalizeNote(note({ id: 'a', title: 'A', updatedAt: 100 }));
     const b = normalizeNote(note({ id: 'b', title: 'B', updatedAt: 100 }));
     assert.ok(a && b);
@@ -282,7 +287,7 @@ test('syncDelta updates one note without scanning or deleting other notes', asyn
   try {
     const { NoteFileStore } = await import('../src/storage');
     const { normalizeNote } = await import('../src/data');
-    const store = new NoteFileStore({ vault } as never, 'My Board');
+    const store = new NoteFileStore({ vault, fileManager: vault.fileManager } as never, 'My Board');
     const a = normalizeNote(note({ id: 'delta-a', title: 'A', text: 'before', updatedAt: 100 }));
     const b = normalizeNote(note({ id: 'delta-b', title: 'B', text: 'untouched', updatedAt: 100 }));
     assert.ok(a && b);
@@ -309,7 +314,7 @@ test('syncDelta deletes only explicitly requested ids', async () => {
   try {
     const { NoteFileStore } = await import('../src/storage');
     const { normalizeNote } = await import('../src/data');
-    const store = new NoteFileStore({ vault } as never, 'My Board');
+    const store = new NoteFileStore({ vault, fileManager: vault.fileManager } as never, 'My Board');
     const a = normalizeNote(note({ id: 'delta-delete-a', title: 'A' }));
     const b = normalizeNote(note({ id: 'delta-delete-b', title: 'B' }));
     assert.ok(a && b);
@@ -342,7 +347,7 @@ test('deletion circuit breaker refuses anomalous mass deletion until explicitly 
     assert.equal(isAnomalousDeletionCount(25, 25), true);
     assert.equal(isAnomalousDeletionCount(1500, 100000), true, 'four-figure losses always trip');
 
-    const store = new NoteFileStore({ vault } as never, 'My Board');
+    const store = new NoteFileStore({ vault, fileManager: vault.fileManager } as never, 'My Board');
     const notes = Array.from({ length: 30 }, (_, i) =>
       normalizeNote(note({ id: `bulk-${i}`, title: `Bulk ${i}`, updatedAt: 1000 + i })),
     ).filter((entry) => entry !== null);
@@ -397,7 +402,7 @@ test('unindexed indexed-file removal stages instead of hard-deleting', async () 
   try {
     const { NoteFileStore } = await import('../src/storage');
     const { normalizeNote } = await import('../src/data');
-    const store = new NoteFileStore({ vault } as never, 'My Board');
+    const store = new NoteFileStore({ vault, fileManager: vault.fileManager } as never, 'My Board');
     const only = normalizeNote(note({ id: 'solo', title: 'Solo', text: 'keep me recoverable' }));
     assert.ok(only);
     await store.sync([only]);
@@ -420,13 +425,40 @@ test('unindexed indexed-file removal stages instead of hard-deleting', async () 
   }
 });
 
+test('a refused FileManager trash move aborts instead of reporting deletion', async () => {
+  const vault = fakeVault();
+  const restore = installObsidianMock(vault);
+  try {
+    const { NoteFileStore } = await import('../src/storage');
+    const { normalizeNote } = await import('../src/data');
+    const app = {
+      vault,
+      fileManager: { trashFile: async () => false },
+    } as never;
+    const store = new NoteFileStore(app, 'My Board');
+    const only = normalizeNote(note({ id: 'trashfail', title: 'Trash fail' }));
+    assert.ok(only);
+    await store.sync([only]);
+    const notePath = store.pathFor(only);
+    assert.ok(notePath);
+    await assert.rejects(
+      () => store.sync([], { authorizedDeletionIds: [only.id] }),
+      /could not move .* to the trash/,
+    );
+    assert.equal(await vault.adapter.exists(notePath), true, 'file remains when trash refuses');
+    assert.ok(store.pathFor(only), 'path stays indexed after the refused removal');
+  } finally {
+    restore();
+  }
+});
+
 test('version snapshots dedupe, order newest-first, prune, and read back', async () => {
   const vault = fakeVault();
   const restore = installObsidianMock(vault);
   try {
     const { NoteFileStore } = await import('../src/storage');
     const { normalizeNote } = await import('../src/data');
-    const store = new NoteFileStore({ vault } as never, 'My Board');
+    const store = new NoteFileStore({ vault, fileManager: vault.fileManager } as never, 'My Board');
     assert.equal(store.historyFolderPath, 'My Board History');
 
     const v1 = normalizeNote(
@@ -471,7 +503,7 @@ test('sync conflict copies resolve losslessly into version history', async () =>
   try {
     const { NoteFileStore } = await import('../src/storage');
     const { normalizeNote } = await import('../src/data');
-    const store = new NoteFileStore({ vault } as never, 'My Board');
+    const store = new NoteFileStore({ vault, fileManager: vault.fileManager } as never, 'My Board');
 
     const main = normalizeNote(
       note({ id: 'cf', title: 'Real', text: 'newer text', updatedAt: 3000 }),
@@ -520,7 +552,7 @@ test('a winning conflict copy resolves the paired original too (no resurrection)
   try {
     const { NoteFileStore } = await import('../src/storage');
     const { normalizeNote } = await import('../src/data');
-    const store = new NoteFileStore({ vault } as never, 'My Board');
+    const store = new NoteFileStore({ vault, fileManager: vault.fileManager } as never, 'My Board');
 
     const original = normalizeNote(
       note({ id: 'cf2', title: 'Real', text: 'older original', updatedAt: 1000 }),
@@ -568,7 +600,10 @@ test('a winning conflict copy resolves the paired original too (no resurrection)
     await store.sync([], { authorizedDeletionIds: [edited.id] });
     assert.equal(await vault.adapter.exists(winnerPath), false);
 
-    const store2 = new NoteFileStore({ vault } as never, 'My Board');
+    const store2 = new NoteFileStore(
+      { vault, fileManager: vault.fileManager } as never,
+      'My Board',
+    );
     const reloaded = await store2.load();
     assert.equal(reloaded.notes.length, 0, 'deleted note does not resurrect from a stale file');
   } finally {
@@ -582,7 +617,7 @@ test('equal-timestamp duplicate groups resolve deterministically', async () => {
   try {
     const { NoteFileStore } = await import('../src/storage');
     const { normalizeNote } = await import('../src/data');
-    const store = new NoteFileStore({ vault } as never, 'My Board');
+    const store = new NoteFileStore({ vault, fileManager: vault.fileManager } as never, 'My Board');
 
     // Three copies of one note, all with the same updatedAt: the canonical
     // file (lexicographically first, and preferred over conflict-named
@@ -624,7 +659,7 @@ test('verify reports missing, orphaned and duplicate files', async () => {
   try {
     const { NoteFileStore } = await import('../src/storage');
     const { normalizeNote } = await import('../src/data');
-    const store = new NoteFileStore({ vault } as never, 'My Board');
+    const store = new NoteFileStore({ vault, fileManager: vault.fileManager } as never, 'My Board');
     const a = normalizeNote(note({ id: 'v1', title: 'V', updatedAt: 100 }));
     assert.ok(a);
     await store.sync([a]);
@@ -659,7 +694,7 @@ test('deleteVersion removes one snapshot and refuses foreign paths', async () =>
   try {
     const { NoteFileStore } = await import('../src/storage');
     const { normalizeNote } = await import('../src/data');
-    const store = new NoteFileStore({ vault } as never, 'My Board');
+    const store = new NoteFileStore({ vault, fileManager: vault.fileManager } as never, 'My Board');
     const v1 = normalizeNote(note({ id: 'del', title: 'One', text: 'first', updatedAt: 1000 }));
     const v2 = normalizeNote(note({ id: 'del', title: 'Two', text: 'second', updatedAt: 2000 }));
     assert.ok(v1 && v2);
@@ -689,7 +724,7 @@ test('parse tolerates CRLF and UTF-8 BOM from Windows editors', async () => {
   try {
     const { NoteFileStore } = await import('../src/storage');
     const { normalizeNote } = await import('../src/data');
-    const store = new NoteFileStore({ vault } as never, 'My Board');
+    const store = new NoteFileStore({ vault, fileManager: vault.fileManager } as never, 'My Board');
     const original = normalizeNote(note({ id: 'win', title: 'Windows note', text: 'body text' }));
     assert.ok(original);
     const serialized = store.serialize(original);
@@ -733,7 +768,7 @@ test('hand-written Obsidian YAML frontmatter survives load, edit and reload', as
   const restore = installObsidianMock(vault);
   try {
     const { NoteFileStore } = await import('../src/storage');
-    const store = new NoteFileStore({ vault } as never, 'My Board');
+    const store = new NoteFileStore({ vault, fileManager: vault.fileManager } as never, 'My Board');
     await vault.createFolder('My Board');
     const path = 'My Board/Handwritten (hand1234).md';
     await vault.adapter.write(
@@ -793,7 +828,10 @@ test('hand-written Obsidian YAML frontmatter survives load, edit and reload', as
     // must survive semantically (exact YAML styling may be normalized).
     const edited = { ...parsed, text: 'Edited body.', updatedAt: 1700000009000 };
     await store.sync([edited]);
-    const store2 = new NoteFileStore({ vault } as never, 'My Board');
+    const store2 = new NoteFileStore(
+      { vault, fileManager: vault.fileManager } as never,
+      'My Board',
+    );
     const reloaded = await store2.load();
     assert.equal(reloaded.notes.length, 1);
     assert.equal(reloaded.notes[0].text, 'Edited body.');
@@ -813,7 +851,7 @@ test('the Private label alone reconstructs private status on load', async () => 
   const restore = installObsidianMock(vault);
   try {
     const { NoteFileStore } = await import('../src/storage');
-    const store = new NoteFileStore({ vault } as never, 'My Board');
+    const store = new NoteFileStore({ vault, fileManager: vault.fileManager } as never, 'My Board');
     await vault.createFolder('My Board');
     // Externally edited file: Private tag present, privateNote flag absent.
     await vault.adapter.write(
@@ -854,7 +892,7 @@ test('foreign Obsidian frontmatter survives adoption, edits and a reload', async
   const restore = installObsidianMock(vault);
   try {
     const { NoteFileStore } = await import('../src/storage');
-    const store = new NoteFileStore({ vault } as never, 'My Board');
+    const store = new NoteFileStore({ vault, fileManager: vault.fileManager } as never, 'My Board');
     await vault.createFolder('My Board');
     const source = {
       tags: ['travel', 2026],
@@ -898,7 +936,10 @@ test('foreign Obsidian frontmatter survives adoption, edits and a reload', async
     assert.match(written, /mb_original_status/);
     assert.match(written, /Pack bags and passport/);
 
-    const secondStore = new NoteFileStore({ vault } as never, 'My Board');
+    const secondStore = new NoteFileStore(
+      { vault, fileManager: vault.fileManager } as never,
+      'My Board',
+    );
     const reloaded = await secondStore.load();
     assert.deepEqual(reloaded.notes[0].extraFrontmatter, adopted.extraFrontmatter);
   } finally {
@@ -911,7 +952,7 @@ test('malformed frontmatter is reported and the original file is not modified or
   const restore = installObsidianMock(vault);
   try {
     const { NoteFileStore } = await import('../src/storage');
-    const store = new NoteFileStore({ vault } as never, 'My Board');
+    const store = new NoteFileStore({ vault, fileManager: vault.fileManager } as never, 'My Board');
     await vault.createFolder('My Board');
     const path = 'My Board/Broken.md';
     const original = '---\nmy-board: 1\ntitle: "unterminated\n---\n\nDo not lose this\n';
@@ -932,7 +973,7 @@ test('a leading Markdown thematic break is not mistaken for YAML frontmatter', a
   const restore = installObsidianMock(vault);
   try {
     const { NoteFileStore } = await import('../src/storage');
-    const store = new NoteFileStore({ vault } as never, 'My Board');
+    const store = new NoteFileStore({ vault, fileManager: vault.fileManager } as never, 'My Board');
     await vault.createFolder('My Board');
     await vault.adapter.write('My Board/Rule.md', '---\n\nHeading\n\n---\nafter the rule\n');
     const loaded = await store.load();
@@ -950,7 +991,7 @@ test('a YAML comment before the first key does not prevent frontmatter detection
   const restore = installObsidianMock(vault);
   try {
     const { NoteFileStore } = await import('../src/storage');
-    const store = new NoteFileStore({ vault } as never, 'My Board');
+    const store = new NoteFileStore({ vault, fileManager: vault.fileManager } as never, 'My Board');
     await vault.createFolder('My Board');
     await vault.adapter.write(
       'My Board/Commented.md',
@@ -971,7 +1012,7 @@ test('extra frontmatter cannot override plugin-owned fields', async () => {
   try {
     const { NoteFileStore } = await import('../src/storage');
     const { normalizeNote } = await import('../src/data');
-    const store = new NoteFileStore({ vault } as never, 'My Board');
+    const store = new NoteFileStore({ vault, fileManager: vault.fileManager } as never, 'My Board');
     const original = normalizeNote(
       note({ extraFrontmatter: { id: 'forged', title: 'Forged', 'my-board': 99, tags: ['work'] } }),
     );
@@ -992,7 +1033,7 @@ test('sync writes changed content even when the updatedAt timestamp is unchanged
   try {
     const { NoteFileStore } = await import('../src/storage');
     const { normalizeNote } = await import('../src/data');
-    const store = new NoteFileStore({ vault } as never, 'My Board');
+    const store = new NoteFileStore({ vault, fileManager: vault.fileManager } as never, 'My Board');
     const original = normalizeNote(note({ id: 'same-time', title: 'Same timestamp' }));
     assert.ok(original);
     await store.migrate([original]);
@@ -1012,7 +1053,7 @@ test('a future My Board file format is reported and left untouched', async () =>
   const restore = installObsidianMock(vault);
   try {
     const { NoteFileStore } = await import('../src/storage');
-    const store = new NoteFileStore({ vault } as never, 'My Board');
+    const store = new NoteFileStore({ vault, fileManager: vault.fileManager } as never, 'My Board');
     await vault.createFolder('My Board');
     const path = 'My Board/Future.md';
     const original =

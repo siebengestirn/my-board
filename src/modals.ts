@@ -1876,23 +1876,20 @@ export class QuickViewModal extends Modal {
     scroll: HTMLElement,
     note: NonNullable<ReturnType<typeof this.getNote>>,
   ): void {
-    const imageAttachments = note.attachments.filter(
-      (item) =>
-        item.mime.startsWith('image/') &&
-        this.app.vault.getAbstractFileByPath(item.path) instanceof TFile,
-    );
-    if (imageAttachments.length) {
+    const resolvedImages = note.attachments.flatMap((item) => {
+      if (!item.mime.startsWith('image/')) return [];
+      const file = this.app.vault.getAbstractFileByPath(item.path);
+      return file instanceof TFile ? [{ item, file }] : [];
+    });
+    if (resolvedImages.length) {
       const strip = scroll.createDiv({
-        cls:
-          imageAttachments.length === 1 ? 'mb-quickview-images is-single' : 'mb-quickview-images',
+        cls: resolvedImages.length === 1 ? 'mb-quickview-images is-single' : 'mb-quickview-images',
       });
-      const viewerImages = imageAttachments.map((item) => ({
-        src: this.app.vault.getResourcePath(
-          this.app.vault.getAbstractFileByPath(item.path) as TFile,
-        ),
+      const viewerImages = resolvedImages.map(({ item, file }) => ({
+        src: this.app.vault.getResourcePath(file),
         name: item.name,
       }));
-      imageAttachments.forEach((item, index) => {
+      resolvedImages.forEach(({ item }, index) => {
         const img = strip.createEl('img', {
           cls: 'mb-quickview-img',
           attr: { src: viewerImages[index].src, alt: item.name, loading: 'lazy' },
@@ -1951,7 +1948,9 @@ export class QuickViewModal extends Modal {
           row.createSpan({ text: item.text || ' ', cls: 'mb-history-check-text' });
         }
       }
-      const otherAttachments = note.attachments.filter((item) => !imageAttachments.includes(item));
+      const otherAttachments = note.attachments.filter(
+        (item) => !resolvedImages.some((entry) => entry.item === item),
+      );
       if (otherAttachments.length) {
         scroll.createDiv({
           cls: 'mb-history-attachments',

@@ -108,7 +108,10 @@ export function resolveLocale(
 /** Reads Obsidian's app language via the global moment locale, when present. */
 function appLocale(): string | undefined {
   try {
-    const momentGlobal = (globalThis as { moment?: { locale?: () => string } }).moment;
+    const momentGlobal =
+      typeof window !== 'undefined'
+        ? (window as unknown as { moment?: { locale?: () => string } }).moment
+        : undefined;
     return momentGlobal?.locale?.();
   } catch {
     return undefined;
@@ -118,7 +121,7 @@ function appLocale(): string | undefined {
 /** Reads the OS/system language list from navigator, across WebViews. */
 function systemLanguages(): string[] {
   try {
-    const nav: Navigator | undefined = globalThis.navigator;
+    const nav: Navigator | undefined = typeof window !== 'undefined' ? window.navigator : undefined;
     if (!nav) return [];
     const languages: unknown = nav.languages;
     if (Array.isArray(languages) && languages.length) {

@@ -1,7 +1,16 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { restoreGoogleKeepToken } from '../src/google_keep_secrets';
+import { googleKeepStateStorageKey, restoreGoogleKeepToken } from '../src/google_keep_secrets';
+
+test('sync metadata keys are vault-scoped and deterministic', () => {
+  const a = googleKeepStateStorageKey('/home/user/VaultA');
+  const b = googleKeepStateStorageKey('/home/user/VaultB');
+  assert.notEqual(a, b, 'different vaults never share a sync key');
+  assert.equal(googleKeepStateStorageKey('/home/user/VaultA'), a, 'same vault, same key');
+  assert.match(a, /^my-board:google-keep-sync:v1:[0-9a-f]+$/);
+  assert.equal(googleKeepStateStorageKey(''), 'my-board:google-keep-sync:v1');
+});
 
 function harness(initial?: Record<string, unknown>) {
   const record = { ...(initial ?? {}) };

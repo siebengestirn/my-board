@@ -40,7 +40,7 @@ import {
   type PulledBlobRef,
 } from './google_keep_sync';
 import { escapeHtml, markdownToHtml } from './html';
-import { restoreGoogleKeepToken } from './google_keep_secrets';
+import { googleKeepStateStorageKey, restoreGoogleKeepToken } from './google_keep_secrets';
 import { parseGoogleKeepNote } from './takeout_import';
 import { NoteFileStore, type LoadedVaultNotes } from './storage';
 import { SearchIndex } from './search';
@@ -306,7 +306,6 @@ export default class MyBoardPlugin extends Plugin {
     this.addCommand({
       id: 'toggle-layout',
       name: t('command.toggle-layout'),
-      hotkeys: [{ modifiers: ['Mod'], key: 'g' }],
       callback: () => {
         const order: Settings['layout'][] = ['grid', 'list', 'table'];
         const at = order.indexOf(this.data.settings.layout);
@@ -1431,7 +1430,12 @@ export default class MyBoardPlugin extends Plugin {
     };
     let parsed: Partial<GoogleKeepSyncLocalState> = {};
     try {
-      const raw = window.localStorage.getItem(KEEP_SYNC_STORAGE_KEY);
+      const storageKey = this.keepSyncStorageKey();
+      const raw =
+        window.localStorage.getItem(storageKey) ??
+        (storageKey === KEEP_SYNC_STORAGE_KEY
+          ? null
+          : window.localStorage.getItem(KEEP_SYNC_STORAGE_KEY));
       if (raw) parsed = JSON.parse(raw) as Partial<GoogleKeepSyncLocalState>;
     } catch {
       // Corrupt metadata falls back to a fresh state without touching the token.
@@ -1450,8 +1454,11 @@ export default class MyBoardPlugin extends Plugin {
       secretStorage,
       {
         write: (safeRecord) =>
-          window.localStorage.setItem(KEEP_SYNC_STORAGE_KEY, JSON.stringify(safeRecord)),
-        remove: () => window.localStorage.removeItem(KEEP_SYNC_STORAGE_KEY),
+          window.localStorage.setItem(this.keepSyncStorageKey(), JSON.stringify(safeRecord)),
+        remove: () => {
+          window.localStorage.removeItem(this.keepSyncStorageKey());
+          window.localStorage.removeItem(KEEP_SYNC_STORAGE_KEY);
+        },
       },
       KEEP_TOKEN_SECRET_ID,
     );
@@ -1493,7 +1500,7 @@ export default class MyBoardPlugin extends Plugin {
       // from null (which means no secret exists) and never revives old tokens.
       secretStorage.setSecret(KEEP_TOKEN_SECRET_ID, state.token);
       const persisted = { ...state, token: '' };
-      window.localStorage.setItem(KEEP_SYNC_STORAGE_KEY, JSON.stringify(persisted));
+      window.localStorage.setItem(this.keepSyncStorageKey(), JSON.stringify(persisted));
     } catch (error) {
       console.error(
         'My Board: could not save the Google Keep token in Obsidian SecretStorage',
@@ -1501,6 +1508,12 @@ export default class MyBoardPlugin extends Plugin {
       );
       new Notice(t('notice.keepSecretSaveFailed'));
     }
+  }
+
+  /** Vault-scoped localStorage key for Google Keep sync metadata. */
+  private keepSyncStorageKey(): string {
+    const basePath = (this.app.vault.adapter as { basePath?: string }).basePath ?? '';
+    return googleKeepStateStorageKey(basePath);
   }
 
   private keepTransport: GoogleKeepTransport = async (request) => {
@@ -3256,7 +3269,7 @@ export default class MyBoardPlugin extends Plugin {
     try {
       const blob = new Blob([bytes as BlobPart], { type: mime });
       const url = URL.createObjectURL(blob);
-      const anchor = document.createElement('a');
+      const anchor = createEl('a');
       anchor.href = url;
       anchor.download = name;
       document.body.appendChild(anchor);

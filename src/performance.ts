@@ -21,5 +21,8 @@ export function shouldYield(processed: number, interval: number): boolean {
 
 /** Yield a task turn so long vault batches do not monopolize the UI thread. */
 export function yieldToEventLoop(): Promise<void> {
-  return new Promise((resolve) => setTimeout(resolve, 0));
+  return new Promise((resolve) => {
+    if (typeof window !== 'undefined') window.setTimeout(resolve, 0);
+    else setTimeout(resolve, 0);
+  });
 }

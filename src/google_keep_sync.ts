@@ -763,7 +763,10 @@ export class GoogleKeepSyncClient {
     private readonly credentials: GoogleKeepCredentials,
     private readonly transport: GoogleKeepTransport,
     private readonly sleep: (ms: number) => Promise<void> = (ms) =>
-      new Promise((resolve) => setTimeout(resolve, ms)),
+      new Promise((resolve) => {
+        if (typeof window !== 'undefined') window.setTimeout(resolve, ms);
+        else setTimeout(resolve, ms);
+      }),
   ) {}
 
   async performOAuth(): Promise<string> {

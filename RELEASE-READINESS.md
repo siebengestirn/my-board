@@ -1,12 +1,14 @@
-# My Board 0.0.12 — release-readiness assessment
+# My Board 0.0.13 — release-readiness assessment
 
-**Assessment: public controlled beta (GitHub release published; Community Plugins listing live with automated review pending); not yet approved for unrestricted public release.**
-0.0.11 was published 2026-12-08 (commit `863f5f4`, tag `0.0.11`; CI and
-Release workflows passed) and submitted to the Community Plugins directory,
-where its listing is live and automated review is still running — pending is
-not approval. 0.0.12 (“Private Vault Reliability”) fixes the one P1 found in
-the 0.0.11 review: automatic locking could close a private editor whose
-final flush had failed, discarding unsaved work. No new features. The
+**Assessment: public controlled beta (GitHub releases published; Community Plugins listing live with automated review pending); not yet approved for unrestricted public release.**
+0.0.12 was published 2026-12-08 (commit `de35ef9`, tag `0.0.12`; CI and
+Release workflows passed) and is the version in Community Plugins review.
+0.0.13 (“Obsidian Compatibility and Provenance”) addresses the official
+review's findings: signed release attestations, resolve-once `TFile`
+guards, checked FileManager trash results, popout-safe timers, local XLS
+parser state, `getActiveViewOfType`, removal of the default global hotkey,
+vault-scoped sync metadata keys, and README capability disclosures plus a
+screenshot gallery captured in a throwaway demo vault. No new features. The
 remaining blockers are platform/evidence validation (see “Outstanding”), not
 known code defects.
 
@@ -17,8 +19,8 @@ lives in `CHANGELOG.md` and in the incident note at the bottom of this file.
 
 | Field | Value |
 | --- | --- |
-| Version | 0.0.12 (manifest.json, package.json, versions.json, bundle banner all synchronized) |
-| Published | 0.0.11 on GitHub (`siebengestirn/my-board`, commit `863f5f4`); Community Plugins listing live, automated review pending; 0.0.12 pending tag |
+| Version | 0.0.13 (manifest.json, package.json, versions.json, bundle banner all synchronized) |
+| Published | 0.0.12 on GitHub (`siebengestirn/my-board`, commit `de35ef9`); Community Plugins listing live (0.0.12 in automated review, pending is not approval); 0.0.13 pending tag |
 | Plugin id | `my-board` |
 | minAppVersion | 1.11.4 |
 | Author | Kartik Jangid |
@@ -127,18 +129,35 @@ limitations covered by the flow/quote/block regression fixtures.
 | --- | --- | --- |
 | Automatic locking closed a private editor even when its final flush failed, silently discarding unsaved work | Lock now checks the flush result: failure preserves the open editor and its draft, writes an `editor-recovery-<noteId>.json` stash, notifies the user, and retries the save on the next successful unlock (closing only when it lands); the session still locks everywhere else | Behavioral load test (failed flush preserves + stashes; successful retry closes) |
 
+### Official review findings (addressed in 0.0.13)
+
+| Finding | Disposition |
+| --- | --- |
+| Missing GitHub artifact attestations | Release workflow now runs `actions/attest@v4` over all three assets with the required OIDC/attestation permissions (future releases only; 0.0.12 assets predate it) |
+| Unsafe `TFile` casts (7) | All replaced with resolve-once `instanceof` guards reusing the checked reference |
+| `Vault.delete` fallback + unchecked trash result | FileManager trash result is checked and aborts loudly on refusal; no trace-free fallback (unresolvable files stage recoverably). The ZIP-import rollback keeps a best-effort delete only for files it created seconds earlier, preferring FileManager trash |
+| Global timers / `globalThis` | `window.setTimeout` where available (Node fallback retained for tests); XLS scratch state is now a local; i18n reads `window` |
+| Deprecated `activeLeaf` | Replaced with `getActiveViewOfType(MyBoardView)` |
+| Default `Mod+G` hotkey | Removed from the command (no global conflicts); in-pane shortcut retained, user-bindable in settings |
+| Command id `open-my-board` | **Kept deliberately:** renaming breaks existing user hotkeys and CLI integrations (`obsidian command id=my-board:open-my-board`) for a warning-level style rule |
+| Declarative settings API (`getSettingDefinitions`) | **Deferred deliberately:** supporting 1.11.4 requires keeping `display()` anyway, and dual-path settings need testing on both 1.11.4 and 1.13+; recorded as backlog, not silently dropped |
+| `document.createElement` | Replaced with Obsidian `createEl` helpers at both sites; `execCommand('copy')` retained only as the legacy clipboard fallback |
+| Vault enumeration / clipboard disclosures | README capability notes added (scoped managed-folder reads; write-only clipboard plus explicit paste handling) |
+| CSS warnings | Duplicate `background` declarations are intentional progressive-enhancement fallbacks (kept); scoped `:has()` selectors retained pending profiling; wholesale `!important` removal rejected as higher-risk than the warning |
+| Google Keep localStorage sharing | Sync metadata key is now vault-path-derived (legacy key migrates on first load); unit-tested deterministic isolation |
+
 ## Verification (this environment, clean build)
 
 | Check | Result |
 | --- | --- |
-| `npm run check` (typecheck incl. `test/`+`scripts/`, production build, tests) | **221/221 tests pass** |
-| `npm run lint` (`eslint src test scripts`) | **0 errors** (193 advisory warnings; disposition below) |
+| `npm run check` (typecheck incl. `test/`+`scripts/`, production build, tests) | **223/223 tests pass** |
+| `npm run lint` (`eslint src test scripts`) | **0 errors** (182 advisory warnings; disposition below) |
 | `npm run validate` | Passes (0.0.10 synchronization) |
 | Stress suites (`stress-all.mjs`, `whiteboard-stress.mjs`) | Pass |
 | Storage YAML fidelity | Real YAML parser in the test harness; hand-written Obsidian YAML fixtures |
-| Live vault reload (Obsidian 1.15.1, hash-snapshot compared) | 0.0.5: 1,986 files, **0 added/missing/changed**; 0.0.10: 1,987 files, 0 changed, private-view filter and selection node-identity probes pass; 0.0.11: 1,990 files, 0 changed, pre-upgrade backup created and verified; 0.0.12: 1,990 files, 0 changed, private-count consistency and lock-command probes pass (numeric probes only — no real-vault screenshots) |
+| Live vault reload (Obsidian 1.15.1, hash-snapshot compared) | 0.0.5: 1,986 files, **0 added/missing/changed**; 0.0.10: 1,987 files, 0 changed, private-view filter and selection node-identity probes pass; 0.0.11: 1,990 files, 0 changed, pre-upgrade backup created and verified; 0.0.12: 1,990 files, 0 changed, private-count consistency and lock-command probes pass; 0.0.13 re-verified identically (numeric probes only — no real-vault screenshots) |
 
-**Lint warning disposition (193 warnings, 0 errors):** production-source
+**Lint warning disposition (182 warnings, 0 errors):** production-source
 warnings are advisory Obsidian popout-window compatibility notices
 (`prefer-active-doc` ×32, `no-global-this`, window timers, vault-delete
 preference on permanent deletion) plus two deprecation notices — migrating
@@ -183,12 +202,13 @@ are suppressed; the gate is zero errors with the list visible.
 
 1. `npm ci && npm run check && npm run lint && npm run validate` — all clean.
 2. Commit to `main` in the upstream repo (`files/my-board`), push, then tag
-   exactly the manifest version (e.g. `0.0.12`) and push the tag: the
+   exactly the manifest version (e.g. `0.0.13`) and push the tag: the
    Release workflow verifies the tag, builds, and attaches `main.js`,
    `manifest.json`, and `styles.css` to the GitHub release.
 3. Submit to the Obsidian Community Plugin Directory only after the
    outstanding validation items above are dispositioned.
 
-Published: 0.0.11 on GitHub (commit `863f5f4`, workflows green; Community
-Plugins listing live, automated review pending). This 0.0.12 tree is
-committed locally in the upstream repo pending its tag.
+Published: 0.0.12 on GitHub (commit `de35ef9`, workflows green; Community
+Plugins listing live with 0.0.12 in automated review — pending is not
+approval). This 0.0.13 tree is committed locally in the upstream repo
+pending its tag.

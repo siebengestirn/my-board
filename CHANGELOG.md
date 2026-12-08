@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.0.13 — Obsidian compatibility and provenance
+
+No new features. Addresses the official review's compatibility and supply-chain findings.
+
+- **Release provenance:** the Release workflow now generates GitHub artifact attestations (Sigstore/in-toto) for `main.js`, `manifest.json`, and `styles.css` on every tagged release; verify with `gh attestation verify <file> --repo siebengestirn/my-board`.
+- **Files and timers:** all `as TFile` casts replaced with resolve-once `instanceof` guards; indexed-file removal checks the FileManager trash result and aborts loudly on refusal (no trace-free `Vault.delete` fallback — unresolvable files are staged recoverably); global timers route through `window` where available; the XLS parser's global scratch state is now a local variable; `activeLeaf` replaced with `getActiveViewOfType`.
+- **Hotkey:** the default global `Mod+G` binding is removed (it collided with user and other-plugin hotkeys); the layout shortcut still works inside the active board pane, and the command remains bindable in Obsidian settings.
+- **Sync metadata isolation:** Google Keep localStorage metadata is now keyed per vault, so two vaults synced to different accounts cannot mix cursors or mappings (legacy shared key migrates on first load).
+- README gains a screenshot gallery (captured in a throwaway demo vault with sample data) and explicit capability disclosures for vault enumeration and clipboard use.
+
 ## 0.0.12 — Private Vault reliability
 
 No new features. Automatic locking can no longer discard unsaved private work.

@@ -2140,11 +2140,15 @@ export class MyBoardNoteModal extends Modal {
     // Several images sit side-by-side in a horizontally scrollable strip
     // at the top of the note (Google Keep behavior); one image stays a
     // single full-width tile.
-    const imageAttachments = existing.filter(
-      (item) =>
-        item.mime.startsWith('image/') &&
-        this.app.vault.getAbstractFileByPath(item.path) instanceof TFile,
-    );
+    const imageAttachments = existing.flatMap((item) => {
+      if (!item.mime.startsWith('image/')) return [];
+      const resolved = this.app.vault.getAbstractFileByPath(item.path);
+      return resolved instanceof TFile ? [{ item, file: resolved }] : [];
+    });
+    const viewerImages = imageAttachments.map(({ item, file }) => ({
+      src: this.app.vault.getResourcePath(file),
+      name: item.name,
+    }));
     const imageCount = imageAttachments.length;
     let imageIndex = -1;
     const imageStrip =
@@ -2164,12 +2168,6 @@ export class MyBoardNoteModal extends Modal {
         imageIndex += 1;
         const viewerIndex = imageIndex;
         img.addEventListener('click', () => {
-          const viewerImages = imageAttachments.map((imageItem) => ({
-            src: this.app.vault.getResourcePath(
-              this.app.vault.getAbstractFileByPath(imageItem.path) as TFile,
-            ),
-            name: imageItem.name,
-          }));
           new ImageViewerModal(this.app, viewerImages, viewerIndex).open();
         });
         const remove = tile.createEl('button', {

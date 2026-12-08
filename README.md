@@ -6,19 +6,18 @@ It is a native Obsidian plugin, not a theme or a mock-up. Core note content live
 
 ## Screenshots
 
-| Board | Editor |
-| --- | --- |
+Screenshots use a throwaway demo vault with sample notes — no real user data.
+
+| Board                                                         | Editor                                                 |
+| ------------------------------------------------------------- | ------------------------------------------------------ |
 | ![My Board masonry board](docs/screenshots/board-masonry.png) | ![Keep-style note editor](docs/screenshots/editor.png) |
 
-![Version history browser](docs/screenshots/version-history.png)
-
-![Full-screen image viewer](docs/screenshots/image-viewer.png)
-
-![Slash commands in the editor](docs/screenshots/slash-commands.png)
+![Bulk selection with toolbar](docs/screenshots/selection.png)
 
 ## Highlights
 
 ### Board and notes
+
 - Original minimal analog-clock logo (tapered hands, red second hand) that shows your local time with smoothly sweeping hands in the sidebar brand tile. Notes live as Markdown files in `My Board/…` folders in your vault.
 - The sidebar can sit on any edge (left, right, top, bottom), collapses to an icon rail or strip, and pops back out on hover or tap. Layout is driven by the pane (container queries), so docks, split-screen and foldables adapt automatically.
 - Per-note card sizes (auto/compact/medium/large) and board density settings. `Shift`+hover (or `Shift`+Enter) opens a read-only quick view with the full note.
@@ -38,6 +37,7 @@ It is a native Obsidian plugin, not a theme or a mock-up. Core note content live
 - Search grammar: `#label`, `label:"Notes & Observations"`, `is:checklist`, `is:image`, `is:audio`, `is:attachment`, `color:blue`, and `is:pinned`, `is:archived`, `is:trashed`.
 
 ### Organize and act
+
 - Custom drag ordering three ways: the grip handle, dragging the card body itself (like Google Keep), and keyboard (`Shift+J/K` / arrow keys on the grip).
 - A proper sort menu (button at the top-right of the board): Custom order, Newest/Oldest created, Recently/Least recently modified, and Title A–Z / Z–A.
 - `Shift + J` / `Shift + K` moves a focused card in custom order.
@@ -50,6 +50,7 @@ It is a native Obsidian plugin, not a theme or a mock-up. Core note content live
 - Trash with per-note restore, permanent delete, Empty Trash, and optional automatic deletion after seven days.
 
 ### Reminders
+
 - One-time and recurring reminders (daily, weekly, monthly, yearly).
 - Quick presets: +1 hour, tonight 8pm, tomorrow 8am, next week.
 - A one-time reminder gets a second 24-hour follow-up alert.
@@ -58,6 +59,7 @@ It is a native Obsidian plugin, not a theme or a mock-up. Core note content live
 - Reminder checks run while Obsidian is open.
 
 ### Attachments and creation
+
 - Attach photos, audio, video, PDFs and other files; they are stored as normal vault files in `My Board Attachments/`.
 - Paste an image, drop files onto the editor, or use the file picker.
 - Drawing canvas with pen, marker, highlighter, eraser, six colors, four thicknesses and undo.
@@ -65,6 +67,7 @@ It is a native Obsidian plugin, not a theme or a mock-up. Core note content live
 - Attachments appear as thumbnails, audio players or file links on cards; the first image sits full-bleed at the top of the card and leads the note in the editor, exactly like Google Keep. Notes with several images show them side-by-side in a horizontally scrollable strip (next image peeking in) on both the card and in the editor. Clicking any image opens a full-screen viewer: click/wheel to zoom (drag to pan), arrow keys or buttons step through the note's images, and **Esc** returns.
 
 ### Spreadsheets and tables
+
 - Import **CSV, TSV, Excel (.xlsx and legacy .xls) and LibreOffice (.ods)** files three ways: as one polished table note (Markdown table plus the original file attached), as one note per row, or appended into the note you are editing. Delimiters are sniffed automatically; quoted fields, embedded commas/newlines and multi-sheet workbooks are handled.
 - Insert a Markdown table into any note from the editor's **+ → Table** (choose columns/rows, live preview), with numeric columns right-aligned in the preview.
 - Spreadsheet attachments open in a built-in viewer: sticky header, click-to-sort columns (numeric-aware), live row filtering, sheet tabs for multi-sheet files, and one-tap Export CSV / Excel of the sheet.
@@ -72,6 +75,7 @@ It is a native Obsidian plugin, not a theme or a mock-up. Core note content live
 - Excel files are written and read natively by the plugin (no external library): numbers, booleans and real Excel dates round-trip.
 
 ### Databases, automations and focus (Notion-inspired, local-first)
+
 - **Database view**: switch the board to the table layout (header toggle or Settings → Layout) for a Notion-style database over your notes — Title, editable **Status** (Inbox/Next/Doing/Waiting/Done) and **Priority** (None/Low/Medium/High) selects, Labels, Due, checklist Progress, outbound/inbound link counts, and Updated, with click-to-sort columns. Status and priority also live in the editor under the title and persist in each note's Markdown frontmatter, so other tools and sync see them.
 - **Local automations**: rules in Settings → Automations (no cloud, no account) evaluate on every editor save and on demand: when a note has a label / its title or text contains something / its status or priority matches / its checklist completes / a reminder falls within N days / it has no labels — then add or remove a label, pin or unpin, archive, set status or priority, or append a checklist item. Cascades are bounded (each rule fires at most once per save), changes are undoable via the normal mutate path when run manually over the board, and every rule can be enabled/disabled, edited, or deleted.
 - **Focus queue**: an explainable attention ranking (crosshair in the header or the command) that scores every note from due/overdue reminders, priority, status, pinned age, open tasks, recency and inbound wikilinks — each entry shows its score and the named reasons it earned its place. No black box, no model, no network.
@@ -80,13 +84,16 @@ It is a native Obsidian plugin, not a theme or a mock-up. Core note content live
 - **Templates**: Markdown files in `My Board Templates/` become one-click scaffolds (a localized starter is seeded on first use) via the header command/menu — frontmatter sets labels, color, pinned, status and priority; `{{date}}`, `{{time}}`, `{{datetime}}`, `{{weekday}}`, `{{title}}` and checklist lines expand at creation.
 
 ### Private area and note locks
+
 - **Private tag vault**: tag any note **Private** (label picker, bulk labels, drag onto the sidebar Private label, or “Move to private vault” in the card/editor menu) and it automatically leaves the board, search and counts, living in the session-gated private area in the sidebar. Entering the vault requires the private PIN you set on first use (PBKDF2-HMAC-SHA-256 verifier (600,000 iterations) stored in plugin settings; legacy PIN hashes and older work factors are upgraded after a successful unlock). **This is an interface privacy feature, not encryption**: private note files remain ordinary readable Markdown in your vault and can be read by file access, vault sync, backups, or other plugins. To take a note back out, unlock the vault first, then remove the Private tag (or use “Remove from private vault”) — it returns to the board as a normal note. An unlock lasts five minutes per session. Do not use this feature to protect confidential or regulated information; true at-rest encryption is not implemented.
 - **Edit lock**: “Lock note” (card menu, editor menu, or bulk toolbar) freezes a note against edits — opening it shows a quiet locked banner with an Unlock button, title/body/checklists/actions are inert, and bulk/drag/automation edits skip it. The only sign on the card is a small lock glyph in the footer meta row. Unlocking uses the private PIN gate.
 
 ### Whiteboards
+
 - Create a whiteboard from the top-bar presentation button or the **Create a whiteboard note** command. It is a full infinite canvas (Miro/FigJam-style): Markdown-rendered sticky notes with a color palette, text boxes, labeled rectangles and ellipses, curved and labeled connectors that attach to elements and follow them when moved, smoothed freehand drawing, images, section frames (dragging a frame carries its contents), and embed cards for any vault file (notes, images, PDFs) — picked from a searchable vault picker, pasted as a wikilink, or dropped onto the canvas; text files dropped or pasted become stickies. Tools include pan/zoom/pinch, marquee and multi-select, resize, duplicate, an eraser, starter templates (brainstorm, flowchart, kanban, meeting), a contextual selection panel (lock, opacity, z-order, align/distribute), `Ctrl+F` find-in-board, and an overview minimap, with undo/redo throughout. Boards export to PNG and SVG and interoperate with Obsidian Canvas files (`.canvas`) in both directions. Layouts persist as JSON sidecars in `My Board Whiteboards/` and sync with the vault (Obsidian Sync, Syncthing, iCloud, git); the note body keeps a readable Markdown text mirror — including embed wikilinks, so backlinks and the graph see board connections — and board cards show a live thumbnail of the canvas.
 
 ### Works with Word, Docs and OneNote
+
 - Import **Word documents (.docx)** as Markdown notes (headings, emphasis, lists, tables, links, and embedded images extracted as attachments) from the editor's + menu or the **Import Word document** command — the original file stays attached. Export any note (or the visible board) back to genuine **.docx** that Word, Google Docs and LibreOffice open.
 - Import and export **Evernote (.enex)** notebooks: tags become labels, resources travel as attachments (MD5-image references rewritten to saved files), and exports carry note HTML and attachments back out.
 - **Clip any web page** with the **Import from URL** command or board menu: the page title and readable body become a draft note for review. **Import folder** pulls every Markdown file under a vault folder in as notes, with subfolders becoming labels and local image embeds copied in as attachments.
@@ -96,15 +103,18 @@ It is a native Obsidian plugin, not a theme or a mock-up. Core note content live
 - Combined with the CSV/Excel engine, a .docx, .xlsx or .csv can live inside a note, be previewed, edited as Markdown, and exported again — all inside your Obsidian vault.
 
 ### Android, foldables and dynamic layout
+
 - The board layout is driven by **container queries on the pane itself**, not the window alone, and is designed to adapt to narrow docks, split-screen, phone cover screens and unfolded foldables. Masonry repacks on resize. Real-device validation across Android manufacturers, iOS WebViews and foldable postures remains a release requirement.
 - Touch targets are ≥40px where it matters, safe-area insets are respected, and nothing in the layout depends on a fixed screen size.
 
 ### Version history
+
 - Every edit automatically snapshots the note's previous contents into a `My Board History/` folder in your vault (deduplicated, capped per note, and synced like everything else).
 - Open **Version history…** from a note's menu (editor or card) to browse snapshots newest-first, preview any version rendered as it looked, download it as Markdown, or restore it — restoring keeps the current contents as a version too, so it is always reversible. Individual snapshots can be deleted with the trash button on their row, or all of them at once with **Delete all versions** (the current note is never affected).
 - Tune it in settings: turn snapshots off, or keep 10–200 versions per note. Permanently deleting a note also removes its history.
 
 ### Import and data safety
+
 - Import a Google Keep Takeout export from inside Obsidian (**Import Google Keep Takeout** command).
 - Import is idempotent: notes are matched by Keep's creation timestamp and by a content fingerprint, so a second run skips existing notes.
 - Keep HTML formatting is converted to Markdown, including bold/italic/underline, headings, lists, links, quotes and line breaks.
@@ -134,6 +144,7 @@ The manifest is not desktop-only, and the layout is designed for narrow screens:
 ## Import a Google Keep Takeout
 
 ### Inside Obsidian
+
 1. Unzip the Takeout export.
 2. Copy its `Takeout/Keep` folder into the vault, for example `Keep Takeout/Takeout/Keep`.
 3. Run **Import Google Keep Takeout** from the command palette.
@@ -170,17 +181,21 @@ My Board is local-first and portable by design — no database, no server, no lo
 
 For multi-device use, enable Obsidian Sync (or your vault sync of choice) and confirm the `My Board/`, attachment and history folders sync. Core board storage and features are local-first; the optional Google Keep integration makes network requests when enabled.
 
+**Capability notes:** board operation reads only the managed note folders (recursively). Broader vault enumeration happens only inside features you invoke — folder/document import, attachment resolution, whiteboard file selection. The clipboard is write-only (copy-as-rich-text / share fallbacks); paste handling occurs only on explicit paste events. Google Keep sync _metadata_ (cursors and mappings, never the token) lives in `localStorage` under a vault-specific key so different vaults never share sync state; the master token itself lives in Obsidian SecretStorage.
+
 ## Google Keep sync (experimental)
 
 Google offers **no public Keep API for personal accounts** (the official Keep API is Workspace-only), so My Board syncs with Google Keep using the same unofficial protocol as the established [gkeepapi](https://github.com/kiwiz/gkeepapi) client: a master token is exchanged for a short-lived OAuth token, then notes sync via the `notes/v1/changes` endpoint — on desktop and in the Android app alike.
 
 **Connecting (per device):**
+
 1. On your Android device signed into Google Keep, obtain your account's master token (the token-extractor method documented by gkeepapi) — it's a long string starting with `mt.` (or similar). You only need to do this once per Google account.
 2. In Obsidian: **Settings → My Board → Google Keep sync** — enter your email and master token, then **Pull now**. The master token is stored using Obsidian's per-vault SecretStorage API, separately from note files and the plugin's synced `data.json`. Obsidian documents SecretStorage values as local-storage data keyed to the vault; this is better isolation than a shared plugin key, not a claim of hardware-backed or encrypted-at-rest protection. Non-secret cursors and mapping metadata remain device-local. Older plaintext localStorage tokens are migrated on first load and removed from the legacy record. Treat the token like a password: it can grant broad access to your Google account. Revoke it from your Google Account's third-party access page at any time, or use **Disconnect** here.
 
 **How sync behaves:**
+
 - **Pull** (manual button, or automatically on startup at most hourly): new/changed Google Keep notes land in your vault (attachments download too). If you edited the same note locally since the last pull, your version is kept and reported — nothing is overwritten blindly, and every overwritten note is snapshotted to version history first. Notes deleted in Google Keep are trashed here, never permanently deleted by a pull.
-- **Push** is always manual (**Push…** in settings, or the `Google Keep: push local changes` command): notes created/changed since your last pull are uploaded (text, lists, colors, labels, pin/archive/trash). Notes you deleted locally are *not* deleted on Google, and **attachments are not uploaded** (the Keep API client doesn't support media upload upstream either). Reminders live in a separate Google system and aren't synced yet.
+- **Push** is always manual (**Push…** in settings, or the `Google Keep: push local changes` command): notes created/changed since your last pull are uploaded (text, lists, colors, labels, pin/archive/trash). Notes you deleted locally are _not_ deleted on Google, and **attachments are not uploaded** (the Keep API client doesn't support media upload upstream either). Reminders live in a separate Google system and aren't synced yet.
 - Takeout-imported notes are recognized by creation time + title and adopted instead of duplicated.
 
 This is experimental and depends on an unofficial protocol Google can change or block at any time. Your vault notes are always the safe copy — sync never deletes local data irreversibly. If Google behaves unexpectedly, Disconnect and fall back to Takeout import, which this plugin also supports fully offline.
@@ -189,7 +204,7 @@ This is experimental and depends on an unofficial protocol Google can change or 
 
 My Board is built to be driven from outside Obsidian, on desktop and Android alike:
 
-**Obsidian CLI** (Obsidian 1.12+; enable under *Settings → General → Command line interface*). Every plugin action is a registered command, so the full surface is scriptable:
+**Obsidian CLI** (Obsidian 1.12+; enable under _Settings → General → Command line interface_). Every plugin action is a registered command, so the full surface is scriptable:
 
 ```shell
 obsidian commands                                   # list every command id
@@ -237,30 +252,31 @@ npm test
 ```
 
 The installable folder is `manifest.json`, `main.js` and `styles.css`. `main.js` is generated from `src/` and bundled for Obsidian's CommonJS plugin loader.
+
 ## Keyboard shortcuts
 
-| Key | Action |
-|---|---|
-| `C` | New note |
-| `L` | New checklist |
-| `/` | Focus search |
-| `E` | Archive/unarchive focused note |
-| `F` | Pin/unpin focused note |
-| `#` | Move focused note to Trash |
-| `Shift + J` / `Shift + K` | Move focused note down/up in custom order |
-| `Ctrl/Cmd + G` | Cycle layout (grid / list / table) |
-| `Ctrl/Cmd + A` | Select all notes in the current view — Notes, any label/tag, Archive, Trash, Reminders, search results, or the private vault (press again to clear; inside a text field it still selects text) |
-| `O` | Open the focused note |
-| `Del` | Move selected notes to Trash |
-| `?` | Show the keyboard shortcuts help |
-| `Ctrl/Cmd + Enter` or `Ctrl/Cmd + S` | Save the open editor |
-| `Escape` | Clear selection or close the search field |
+| Key                                  | Action                                                                                                                                                                                         |
+| ------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `C`                                  | New note                                                                                                                                                                                       |
+| `L`                                  | New checklist                                                                                                                                                                                  |
+| `/`                                  | Focus search                                                                                                                                                                                   |
+| `E`                                  | Archive/unarchive focused note                                                                                                                                                                 |
+| `F`                                  | Pin/unpin focused note                                                                                                                                                                         |
+| `#`                                  | Move focused note to Trash                                                                                                                                                                     |
+| `Shift + J` / `Shift + K`            | Move focused note down/up in custom order                                                                                                                                                      |
+| `Ctrl/Cmd + G`                       | Cycle layout (grid / list / table)                                                                                                                                                             |
+| `Ctrl/Cmd + A`                       | Select all notes in the current view — Notes, any label/tag, Archive, Trash, Reminders, search results, or the private vault (press again to clear; inside a text field it still selects text) |
+| `O`                                  | Open the focused note                                                                                                                                                                          |
+| `Del`                                | Move selected notes to Trash                                                                                                                                                                   |
+| `?`                                  | Show the keyboard shortcuts help                                                                                                                                                               |
+| `Ctrl/Cmd + Enter` or `Ctrl/Cmd + S` | Save the open editor                                                                                                                                                                           |
+| `Escape`                             | Clear selection or close the search field                                                                                                                                                      |
 
 Shortcuts run anywhere on the board page while the board pane is active (including label/tag and vault views); inside an input, textarea, select or modal they keep their native meaning.
 
 ## Language and localization
 
-The interface uses locale dictionaries (`src/locales/`) with English as the complete source dictionary (856 keys); untranslated strings fall back to English. Settings → General → **Language** offers *Auto (system language)* plus nine shipped locales — English, Español, Français, Deutsch, हिन्दी, 日本語, 简体中文, Português (Brasil), and العربية — detected in the order: your explicit choice → Obsidian's app language → your OS/system languages → English. Switching applies immediately to the board, editor, settings, whiteboards, and notices. Dates, times, relative ages ("3m ago"), numbers, and plural forms are formatted with `Intl` in the active locale. The eight non-English locales currently contain 349 translated keys each (about 40.8% of the English dictionary); substantial feature areas still fall back to English. This is a known localization gap, not full translation coverage.
+The interface uses locale dictionaries (`src/locales/`) with English as the complete source dictionary (856 keys); untranslated strings fall back to English. Settings → General → **Language** offers _Auto (system language)_ plus nine shipped locales — English, Español, Français, Deutsch, हिन्दी, 日本語, 简体中文, Português (Brasil), and العربية — detected in the order: your explicit choice → Obsidian's app language → your OS/system languages → English. Switching applies immediately to the board, editor, settings, whiteboards, and notices. Dates, times, relative ages ("3m ago"), numbers, and plural forms are formatted with `Intl` in the active locale. The eight non-English locales currently contain 349 translated keys each (about 40.8% of the English dictionary); substantial feature areas still fall back to English. This is a known localization gap, not full translation coverage.
 
 ## Honest platform boundaries
 

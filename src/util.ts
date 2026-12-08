@@ -143,7 +143,7 @@ export async function copyTextToClipboard(text: string): Promise<boolean> {
     // Fall through to the legacy path below.
   }
   try {
-    const area = document.createElement('textarea');
+    const area = createEl('textarea');
     area.className = 'mb-clipboard-fallback';
     area.value = text;
     document.body.appendChild(area);

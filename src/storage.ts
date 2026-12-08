@@ -868,15 +868,15 @@ export class NoteFileStore {
    * Removes one indexed note file. Indexed files go through Obsidian's
    * FileManager trash (the user's configured trash destination) rather than
    * a trace-free vault delete, so an erroneous removal stays recoverable
-   * from the system trash. Unindexed files fall back to the adapter.
+   * from the system trash; a refused trash move aborts loudly. Files the
+   * vault index cannot resolve are staged in the Removed sibling folder.
    */
   private async removeIndexedFile(path: string): Promise<boolean> {
     const file = this.app.vault.getAbstractFileByPath(path);
-    if (file instanceof TFile) {
-      if (typeof this.app.fileManager?.trashFile === 'function') {
-        await this.app.fileManager.trashFile(file);
-      } else {
-        await this.app.vault.delete(file, true);
+    if (file instanceof TFile && typeof this.app.fileManager?.trashFile === 'function') {
+      const moved = await this.app.fileManager.trashFile(file);
+      if (!moved) {
+        throw new Error(`My Board: could not move ${path} to the trash`);
       }
       return true;
     }

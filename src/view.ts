@@ -2266,16 +2266,15 @@ export class MyBoardView extends ItemView {
       });
       return [];
     }
-    const images = note.attachments.filter((attachment) => {
-      if (!attachment.mime.startsWith('image/')) return false;
-      return this.app.vault.getAbstractFileByPath(attachment.path) instanceof TFile;
+    const images = note.attachments.flatMap((attachment) => {
+      if (!attachment.mime.startsWith('image/')) return [];
+      const file = this.app.vault.getAbstractFileByPath(attachment.path);
+      return file instanceof TFile ? [{ attachment, file }] : [];
     });
     if (!images.length) return [];
 
-    const viewerImages = images.map((attachment) => ({
-      src: this.app.vault.getResourcePath(
-        this.app.vault.getAbstractFileByPath(attachment.path) as TFile,
-      ),
+    const viewerImages = images.map(({ attachment, file }) => ({
+      src: this.app.vault.getResourcePath(file),
       name: attachment.name,
     }));
     const openImage = (viewerIndex: number) => (event: MouseEvent) => {
@@ -2284,8 +2283,7 @@ export class MyBoardView extends ItemView {
     };
 
     if (images.length === 1) {
-      const attachment = images[0];
-      const file = this.app.vault.getAbstractFileByPath(attachment.path) as TFile;
+      const { attachment, file } = images[0];
       const image = card.createEl('img', {
         cls: 'mb-card-hero-image',
         attr: {
@@ -2302,8 +2300,7 @@ export class MyBoardView extends ItemView {
       cls: 'mb-card-hero-strip',
       attr: { 'aria-label': t('card.imagesScrollLabel') },
     });
-    images.forEach((attachment, viewerIndex) => {
-      const file = this.app.vault.getAbstractFileByPath(attachment.path) as TFile;
+    images.forEach(({ attachment, file }, viewerIndex) => {
       const image = strip.createEl('img', {
         cls: 'mb-card-hero-slide',
         attr: {
@@ -2314,7 +2311,7 @@ export class MyBoardView extends ItemView {
       });
       image.addEventListener('click', openImage(viewerIndex));
     });
-    return images.map((attachment) => attachment.path);
+    return images.map(({ attachment }) => attachment.path);
   }
 
   private renderAttachments(card: HTMLElement, note: Note, heroPaths: string[] = []): void {
@@ -2336,20 +2333,18 @@ export class MyBoardView extends ItemView {
         });
         image.addEventListener('click', (event) => {
           event.stopPropagation();
-          const noteImages = note.attachments.filter(
-            (item) =>
-              item.mime.startsWith('image/') &&
-              this.app.vault.getAbstractFileByPath(item.path) instanceof TFile,
-          );
-          const viewerImages = noteImages.map((item) => ({
-            src: this.app.vault.getResourcePath(
-              this.app.vault.getAbstractFileByPath(item.path) as TFile,
-            ),
+          const noteImages = note.attachments.flatMap((item) => {
+            if (!item.mime.startsWith('image/')) return [];
+            const resolved = this.app.vault.getAbstractFileByPath(item.path);
+            return resolved instanceof TFile ? [{ item, file: resolved }] : [];
+          });
+          const viewerImages = noteImages.map(({ item, file }) => ({
+            src: this.app.vault.getResourcePath(file),
             name: item.name,
           }));
           const at = Math.max(
             0,
-            noteImages.findIndex((item) => item.path === attachment.path),
+            noteImages.findIndex(({ item }) => item.path === attachment.path),
           );
           new ImageViewerModal(this.app, viewerImages, at).open();
         });
@@ -3314,7 +3309,7 @@ export class MyBoardView extends ItemView {
     if (!inView) {
       // Page-level shortcuts (focus on the pane body) only while this
       // board is the active pane and no modal owns the keyboard.
-      if (this.leaf !== this.app.workspace.activeLeaf) return;
+      if (this.app.workspace.getActiveViewOfType(MyBoardView) !== this) return;
       if (document.querySelector('.modal-container .modal')) return;
     }
     const command = event.metaKey || event.ctrlKey;

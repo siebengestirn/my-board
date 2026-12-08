@@ -3,6 +3,23 @@
  * entry; an empty string is the stored marker for a disconnected credential
  * and must never cause a legacy token to be resurrected.
  */
+/**
+ * Vault-scoped localStorage key for sync metadata. localStorage itself is
+ * shared across vaults on the same origin, so the vault path is folded into
+ * the key: two vaults synced to different Google accounts must never share
+ * cursors, email, or remote mappings. An empty path (API unavailable in a
+ * test harness) falls back to the legacy shared key.
+ */
+export function googleKeepStateStorageKey(vaultPath: string): string {
+  const legacy = 'my-board:google-keep-sync:v1';
+  if (!vaultPath) return legacy;
+  let hash = 5381;
+  for (let i = 0; i < vaultPath.length; i += 1) {
+    hash = ((hash << 5) + hash + vaultPath.charCodeAt(i)) >>> 0;
+  }
+  return `${legacy}:${hash.toString(16)}`;
+}
+
 export interface KeepSecretStorage {
   getSecret(id: string): string | null;
   setSecret(id: string, secret: string): void;

@@ -1170,7 +1170,7 @@ function boardSvgInner(elements: WbElement[], forExport: boolean): string {
         break;
       }
       case 'arrow': {
-        const [[_x1, _y1], [x2, y2]] = arrowEndpoints(element, byId);
+        const [, [x2, y2]] = arrowEndpoints(element, byId);
         const [tcx, tcy] = arrowControlPoint(element, byId);
         let out =
           `<path d="${arrowPathD(element, byId)}" fill="none" ` +

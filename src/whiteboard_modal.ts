@@ -2433,10 +2433,10 @@ export class WhiteboardModal extends Modal {
 
   /** Imports canvas elements, shifting them so their center meets the view center. */
   private async importCanvas(path: string, name: string): Promise<void> {
+    const file = this.app.vault.getAbstractFileByPath(path);
+    if (!(file instanceof TFile)) return;
     try {
-      const raw: unknown = JSON.parse(
-        await this.app.vault.read(this.app.vault.getAbstractFileByPath(path) as TFile),
-      );
+      const raw: unknown = JSON.parse(await this.app.vault.read(file));
       const imported = canvasToElements(raw);
       if (!imported.length) {
         new Notice(t('wb.canvasNoContent', { name }));

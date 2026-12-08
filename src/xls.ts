@@ -320,6 +320,7 @@ export function parseXls(bytes: Uint8Array): SheetTable[] {
   const xfFormats: number[] = [];
   let sst: string[] = [];
   let pendingFormulaString = false;
+  let pendingFormulaPos: { sheet: number; row: number; col: number } | null = null;
 
   interface CellPos {
     sheet: number;
@@ -419,7 +420,7 @@ export function parseXls(bytes: Uint8Array): SheetTable[] {
       pendingFormulaString = false;
       // The formula cell was recorded when FORMULA was seen (see below);
       // STRING payload replaces it via the stored position.
-      const last = (window as unknown as { __kbPendingFormula?: CellPos }).__kbPendingFormula;
+      const last = pendingFormulaPos;
       if (last) {
         const cch = body.length >= 2 ? u16(body, 0) : 0;
         const unicode = body.length >= 3 && (body[2] & 1) === 1;
@@ -430,6 +431,7 @@ export function parseXls(bytes: Uint8Array): SheetTable[] {
             : String.fromCharCode(body[3 + i] ?? 0);
         }
         setCell(last.sheet, last.row, last.col, text);
+        pendingFormulaPos = null;
       }
       continue;
     }
@@ -486,11 +488,7 @@ export function parseXls(bytes: Uint8Array): SheetTable[] {
         const kind = body[6];
         if (kind === 0) {
           pendingFormulaString = true;
-          (globalThis as unknown as { __kbPendingFormula?: CellPos }).__kbPendingFormula = {
-            sheet,
-            row,
-            col,
-          };
+          pendingFormulaPos = { sheet, row, col };
           setCell(sheet, row, col, '');
         } else if (kind === 1) {
           setCell(sheet, row, col, body[8] !== 0);

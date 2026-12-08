@@ -1,6 +1,6 @@
 {
   "name": "my-board",
-  "version": "0.0.12",
+  "version": "0.0.13",
   "private": true,
   "description": "My Board — a local-first Markdown note board for Obsidian desktop and mobile.",
   "author": "Kartik Jangid <22kartikjangid@gmail.com>",

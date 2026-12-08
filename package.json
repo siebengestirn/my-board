@@ -1,0 +1,35 @@
+{
+  "name": "my-board",
+  "version": "0.0.10",
+  "private": true,
+  "description": "My Board — a local-first Markdown note board for Obsidian desktop and mobile.",
+  "author": "Kartik Jangid <22kartikjangid@gmail.com>",
+  "scripts": {
+    "dev": "node esbuild.config.mjs",
+    "build": "node esbuild.config.mjs production",
+    "typecheck": "tsc --noEmit",
+    "test": "node --import tsx --test test/*.test.ts",
+    "check": "npm run typecheck && npm run build && npm test",
+    "validate": "node scripts/validate-release.mjs",
+    "version": "node scripts/version-bump.mjs",
+    "format": "prettier --write \"src/**/*.ts\" \"test/**/*.ts\" \"scripts/*.mjs\" \"styles.css\"",
+    "lint": "eslint src test scripts"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "@types/node": "^22.10.0",
+    "esbuild": "^0.25.0",
+    "eslint": "^10.16.0",
+    "eslint-plugin-obsidianmd": "^0.6.0",
+    "linkedom": "^0.18.5",
+    "obsidian": "^1.16.0",
+    "prettier": "^3.10.2",
+    "tsx": "^4.23.15",
+    "typescript": "^5.7.0",
+    "typescript-eslint": "^8.74.0",
+    "yaml": "^2.9.1"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}

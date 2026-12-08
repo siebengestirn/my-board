@@ -1,0 +1,9 @@
+{
+  "id": "my-board",
+  "name": "My Board",
+  "version": "0.0.10",
+  "minAppVersion": "1.11.4",
+  "description": "A local-first note board with Markdown notes, checklists, labels, reminders, attachments and whiteboards.",
+  "author": "Kartik Jangid",
+  "isDesktopOnly": false
+}

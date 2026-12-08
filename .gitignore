@@ -1,0 +1,10 @@
+node_modules/
+main.js
+data.json
+data.backup.json
+data.pre-*.json
+*.tmp-*
+.DS_Store
+dist/
+coverage/
+.obsidian/

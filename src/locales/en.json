@@ -125,6 +125,7 @@
   "command.import-docx": "Import Word document (.docx)",
   "command.open-settings": "Open My Board settings",
   "command.lockPrivateVault": "Lock private vault",
+  "notice.privateEditorPreserved": "Vault locked. Your unsaved private changes could not be saved yet, so the editor stays open — unlock the vault to save and close it. A recovery copy was stashed in the plugin folder.",
   "notice.privateLabelReserved": "The Private label is reserved and cannot be renamed or deleted.",
   "command.google-pull": "Google Keep: pull latest changes",
   "command.google-push": "Google Keep: push local changes",

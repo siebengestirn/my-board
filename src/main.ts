@@ -3430,6 +3430,8 @@ export default class MyBoardPlugin extends Plugin {
   private activeEditor: MyBoardNoteModal | null = null;
   private activeEditorNoteId: string | null = null;
   private activeHistoryModal: NoteHistoryModal | null = null;
+  /** True when a lock preserved an editor whose final flush failed. */
+  private preservedEditorOnLock = false;
 
   /** True while a recent successful unlock covers this device session. */
   isVaultUnlocked(): boolean {
@@ -3455,7 +3457,10 @@ export default class MyBoardPlugin extends Plugin {
   /**
    * Ends the unlocked session for real: pending private-editor saves flush
    * while still unlocked, private editor/whiteboard/history surfaces close,
-   * then every view re-renders behind the lock screen.
+   * then every view re-renders behind the lock screen. A flush that fails
+   * never discards the draft: the editor stays open (its next save retries
+   * after the next unlock), a recovery stash is written, and the user is
+   * told explicitly instead of losing the edit silently.
    */
   async lockVaultSession(): Promise<void> {
     if (this.vaultLockTimer !== null) {
@@ -3464,13 +3469,20 @@ export default class MyBoardPlugin extends Plugin {
     }
     const editor = this.activeEditor;
     const editorNoteId = this.activeEditorNoteId;
+    let preservedEditor = false;
     if (editor && editorNoteId) {
       const editorNote = this.noteById(editorNoteId);
       if (editorNote?.privateNote) {
-        await editor.flushPendingSave().catch(() => false);
-        editor.close();
+        const flushed = await editor.flushPendingSave().catch(() => false);
+        if (flushed) {
+          editor.close();
+        } else {
+          preservedEditor = true;
+          await this.writeEditorRecoveryStash(editor).catch(() => undefined);
+        }
       }
     }
+    this.preservedEditorOnLock = preservedEditor;
     this.vaultUnlockedUntil = 0;
     const whiteboard = this.activeWhiteboard;
     if (whiteboard) {
@@ -3480,6 +3492,32 @@ export default class MyBoardPlugin extends Plugin {
     this.activeHistoryModal?.close();
     this.activeHistoryModal = null;
     this.refreshViews();
+    if (preservedEditor) {
+      new Notice(t('notice.privateEditorPreserved'));
+    }
+  }
+
+  /** Best-effort stash of an unflushed private draft (note JSON only). */
+  private async writeEditorRecoveryStash(editor: MyBoardNoteModal): Promise<void> {
+    const draft = editor.getDraftForRecovery();
+    const path = this.metaFilePath(`editor-recovery-${draft.id}.json`);
+    await this.app.vault.adapter.write(
+      path,
+      JSON.stringify({ savedAt: Date.now(), note: draft }, null, 2),
+    );
+  }
+
+  /**
+   * After a successful unlock, retries the save of an editor preserved by
+   * a failed lock flush and closes it when the retry lands.
+   */
+  async resumePreservedEditor(): Promise<void> {
+    if (!this.preservedEditorOnLock || !this.activeEditor) return;
+    this.preservedEditorOnLock = false;
+    const editor = this.activeEditor;
+    const flushed = await editor.flushPendingSave().catch(() => false);
+    if (flushed) editor.close();
+    else this.preservedEditorOnLock = true;
   }
 
   /** True when a private PIN has been enrolled. */
@@ -3633,6 +3671,7 @@ export default class MyBoardPlugin extends Plugin {
     }
     this.vaultUnlockedUntil = Date.now() + PRIVATE_UNLOCK_MS;
     this.scheduleVaultLockTimer();
+    void this.resumePreservedEditor();
     return true;
   }
 

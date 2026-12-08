@@ -1169,6 +1169,105 @@ test('markdown ZIP import never overwrites and rolls back on failure', async () 
   }
 });
 
+test('automatic locking preserves an editor whose final flush fails', async () => {
+  const { plugin, vault, cleanup } = await loadPluginWithNotes([
+    {
+      id: 'priv-1',
+      title: 'Private draft',
+      text: 'original body',
+      privateNote: true,
+      createdAt: 1700000000000,
+      updatedAt: 1700000001000,
+      sortOrder: 1,
+    },
+  ]);
+  try {
+    const note = plugin.data.notes[0];
+    assert.ok(note?.privateNote);
+    let closed = false;
+    let flushResult = false;
+    const fakeEditor: any = {
+      flushPendingSave: async () => flushResult,
+      getDraftForRecovery: () => ({ ...note, text: 'unsaved edits' }),
+      close: () => {
+        closed = true;
+      },
+    };
+    (plugin as any).activeEditor = fakeEditor;
+    (plugin as any).activeEditorNoteId = note.id;
+    (plugin as any).vaultUnlockedUntil = Date.now() + 60_000;
+
+    await plugin.lockVaultSession();
+    assert.equal(closed, false, 'editor stays open when its flush fails');
+    assert.equal(plugin.isVaultUnlocked(), false, 'session still locks');
+    assert.equal(
+      await vault.adapter.exists('.obsidian/plugins/my-board/editor-recovery-priv-1.json'),
+      true,
+      'recovery stash written',
+    );
+
+    // Unlocking retries the preserved save and closes on success.
+    flushResult = true;
+    await (plugin as any).resumePreservedEditor();
+    assert.equal(closed, true, 'editor closes after the retry lands');
+  } finally {
+    cleanup();
+  }
+});
+
+test('private boundaries: reminders, editor gate, restore gate, label reservation', async () => {
+  const { plugin, cleanup } = await loadPluginWithNotes([
+    {
+      id: 'priv-1',
+      title: 'Private due',
+      text: 'secret reminder',
+      privateNote: true,
+      reminderAt: '2020-01-01T00:00:00.000Z',
+      createdAt: 1700000000000,
+      updatedAt: 1700000001000,
+      sortOrder: 1,
+    },
+    {
+      id: 'pub-1',
+      title: 'Public due',
+      text: 'public reminder',
+      reminderAt: '2020-01-01T00:00:00.000Z',
+      createdAt: 1700000000000,
+      updatedAt: 1700000001000,
+      sortOrder: 2,
+    },
+  ]);
+  try {
+    const [priv, pub] = plugin.data.notes;
+    assert.ok(priv && pub);
+
+    // Reminders: private notes stay silent even when due.
+    plugin.checkReminders(Date.now());
+    assert.equal(pub.reminderNotified, true, 'ordinary due reminder fires');
+    assert.equal(priv.reminderNotified, false, 'private due reminder stays silent');
+
+    // Editor gate: locked vault refuses to open a private note.
+    (plugin as any).requirePrivateUnlock = async () => false;
+    plugin.openEditor({ ...(priv as any) });
+    assert.equal((plugin as any).activeEditor, null, 'editor not opened while locked');
+
+    // Restore gate: a private snapshot cannot be restored while locked.
+    const versionPath = await plugin.store.saveVersion(priv, 5);
+    assert.ok(versionPath);
+    const restored = await plugin.restoreNoteVersion(priv.id, versionPath);
+    assert.equal(restored, false, 'private restore refused while locked');
+    assert.equal(plugin.noteById(priv.id)?.text, 'secret reminder');
+
+    // Label reservation: Private cannot be renamed or deleted away.
+    assert.equal(await plugin.renameLabel('Private', 'Secret'), false);
+    await plugin.deleteLabel('Private');
+    const after = plugin.noteById(priv.id);
+    assert.equal(after?.privateNote, true, 'private flag survives label operations');
+  } finally {
+    cleanup();
+  }
+});
+
 test('pre-upgrade backup failures abort initialization without advancing the version marker', async () => {
   const { obsidian, makeVault } = installObsidianMock();
   const Module = require('node:module');

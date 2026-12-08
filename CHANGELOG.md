@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.0.12 — Private Vault reliability
+
+No new features. Automatic locking can no longer discard unsaved private work.
+
+- **Failed flush on lock preserves the editor:** session expiry first flushes a private editor while still unlocked; if that flush fails, the editor stays open with the draft intact (the session still locks everywhere else), a recovery stash (`editor-recovery-<noteId>.json`) is written to the plugin folder, and the user is notified explicitly. The next successful unlock retries the save and closes the editor only when it lands.
+- **Behavioral private-boundary tests:** locking with a failing flush (and retry-on-unlock), reminder silence for private notes, editor/restore gates while locked, and Private-label reservation are now covered end-to-end in the load suite, beyond source-pattern assertions.
+
 ## 0.0.11 — Private Vault integrity
 
 No new features. The private visibility gate is now enforced consistently across the whole app, with a real session lifecycle.

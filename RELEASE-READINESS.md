@@ -1,14 +1,14 @@
-# My Board 0.0.11 — release-readiness assessment
+# My Board 0.0.12 — release-readiness assessment
 
-**Assessment: public controlled beta on GitHub; not yet approved for unrestricted public release or Community Plugin Directory submission.**
-0.0.10 was published 2026-12-08 (commit `3ada4e9`, tag `0.0.10`; CI and
-Release workflows passed, assets attached). 0.0.11 (“Private Vault
-Integrity”) rebuilds the private visibility gate around one access
-authority and a real session lifecycle, closes the 0.0.10 review's
-ZIP-import transaction gap, and syncs table-layout selection. No new
-features. (0.0.9 was a one-line user-fix release for quick-view image
-alignment.) The remaining blockers are platform/evidence validation (see
-“Outstanding”), not known code defects.
+**Assessment: public controlled beta (GitHub release published; Community Plugins listing live with automated review pending); not yet approved for unrestricted public release.**
+0.0.11 was published 2026-12-08 (commit `863f5f4`, tag `0.0.11`; CI and
+Release workflows passed) and submitted to the Community Plugins directory,
+where its listing is live and automated review is still running — pending is
+not approval. 0.0.12 (“Private Vault Reliability”) fixes the one P1 found in
+the 0.0.11 review: automatic locking could close a private editor whose
+final flush had failed, discarding unsaved work. No new features. The
+remaining blockers are platform/evidence validation (see “Outstanding”), not
+known code defects.
 
 This document is the single authoritative status report. Historical detail
 lives in `CHANGELOG.md` and in the incident note at the bottom of this file.
@@ -17,8 +17,8 @@ lives in `CHANGELOG.md` and in the incident note at the bottom of this file.
 
 | Field | Value |
 | --- | --- |
-| Version | 0.0.11 (manifest.json, package.json, versions.json, bundle banner all synchronized) |
-| Published | 0.0.10 on GitHub (`siebengestirn/my-board`, commit `3ada4e9`); 0.0.11 pending tag |
+| Version | 0.0.12 (manifest.json, package.json, versions.json, bundle banner all synchronized) |
+| Published | 0.0.11 on GitHub (`siebengestirn/my-board`, commit `863f5f4`); Community Plugins listing live, automated review pending; 0.0.12 pending tag |
 | Plugin id | `my-board` |
 | minAppVersion | 1.11.4 |
 | Author | Kartik Jangid |
@@ -121,18 +121,24 @@ limitations covered by the flow/quote/block regression fixtures.
 | Table-layout selection invisible | `syncSelectionDom` also syncs `.mb-db-row` selected state (`aria-selected` + accent bar) | View sync code + CSS rule |
 | Duplicate stale JSDoc above `toggleSelectAllVisible` | Removed | Source |
 
+### 0.0.11 review residual (closed in 0.0.12)
+
+| Finding | Fix | Evidence |
+| --- | --- | --- |
+| Automatic locking closed a private editor even when its final flush failed, silently discarding unsaved work | Lock now checks the flush result: failure preserves the open editor and its draft, writes an `editor-recovery-<noteId>.json` stash, notifies the user, and retries the save on the next successful unlock (closing only when it lands); the session still locks everywhere else | Behavioral load test (failed flush preserves + stashes; successful retry closes) |
+
 ## Verification (this environment, clean build)
 
 | Check | Result |
 | --- | --- |
-| `npm run check` (typecheck incl. `test/`+`scripts/`, production build, tests) | **219/219 tests pass** |
-| `npm run lint` (`eslint src test scripts`) | **0 errors** (185 advisory warnings; disposition below) |
+| `npm run check` (typecheck incl. `test/`+`scripts/`, production build, tests) | **221/221 tests pass** |
+| `npm run lint` (`eslint src test scripts`) | **0 errors** (193 advisory warnings; disposition below) |
 | `npm run validate` | Passes (0.0.10 synchronization) |
 | Stress suites (`stress-all.mjs`, `whiteboard-stress.mjs`) | Pass |
 | Storage YAML fidelity | Real YAML parser in the test harness; hand-written Obsidian YAML fixtures |
-| Live vault reload (Obsidian 1.15.1, hash-snapshot compared) | 0.0.5: 1,986 files, **0 added/missing/changed**; 0.0.10: 1,987 files, 0 changed, private-view filter and selection node-identity probes pass; 0.0.11: 1,990 files, 0 changed, pre-upgrade backup created and verified on first run |
+| Live vault reload (Obsidian 1.15.1, hash-snapshot compared) | 0.0.5: 1,986 files, **0 added/missing/changed**; 0.0.10: 1,987 files, 0 changed, private-view filter and selection node-identity probes pass; 0.0.11: 1,990 files, 0 changed, pre-upgrade backup created and verified; 0.0.12: 1,990 files, 0 changed, private-count consistency and lock-command probes pass (numeric probes only — no real-vault screenshots) |
 
-**Lint warning disposition (185 warnings, 0 errors):** production-source
+**Lint warning disposition (193 warnings, 0 errors):** production-source
 warnings are advisory Obsidian popout-window compatibility notices
 (`prefer-active-doc` ×32, `no-global-this`, window timers, vault-delete
 preference on permanent deletion) plus two deprecation notices — migrating
@@ -177,11 +183,12 @@ are suppressed; the gate is zero errors with the list visible.
 
 1. `npm ci && npm run check && npm run lint && npm run validate` — all clean.
 2. Commit to `main` in the upstream repo (`files/my-board`), push, then tag
-   exactly the manifest version (e.g. `0.0.11`) and push the tag: the
+   exactly the manifest version (e.g. `0.0.12`) and push the tag: the
    Release workflow verifies the tag, builds, and attaches `main.js`,
    `manifest.json`, and `styles.css` to the GitHub release.
 3. Submit to the Obsidian Community Plugin Directory only after the
    outstanding validation items above are dispositioned.
 
-Published: 0.0.10 on GitHub (commit `3ada4e9`, workflows green). This
-0.0.11 tree is committed locally in the upstream repo pending its tag.
+Published: 0.0.11 on GitHub (commit `863f5f4`, workflows green; Community
+Plugins listing live, automated review pending). This 0.0.12 tree is
+committed locally in the upstream repo pending its tag.

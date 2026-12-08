@@ -265,6 +265,11 @@ export class MyBoardNoteModal extends Modal {
     return this.flushSave();
   }
 
+  /** Copy of the current draft (used to stash unsaved work when a lock cannot flush it). */
+  getDraftForRecovery(): Note {
+    return cloneNote(this.draft);
+  }
+
   /** Route every close path (Esc, backdrop, Done) through the save queue. */
   override close(): void {
     if (this.closedShell) {

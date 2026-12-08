@@ -406,6 +406,10 @@
 .mb-db-row {
   cursor: pointer;
 }
+.mb-db-row.is-selected {
+  background: var(--background-modifier-hover);
+  box-shadow: inset 3px 0 0 var(--interactive-accent);
+}
 .mb-db-sort {
   padding: 0;
   border: 0;

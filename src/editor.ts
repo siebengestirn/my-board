@@ -58,6 +58,8 @@ const AUTOSAVE_DELAY = 600;
  * action.
  */
 export class MyBoardNoteModal extends Modal {
+  /** Invoked at the end of onClose so the plugin can drop its active-editor tracking. */
+  onClosed: (() => void) | null = null;
   private readonly plugin: MyBoardPlugin;
   private draft: Note;
   private selectedLabels: string[];
@@ -255,6 +257,12 @@ export class MyBoardNoteModal extends Modal {
     this.modalEl.parentElement?.removeClass('mb-editor-container');
     this.contentEl.empty();
     this.markdownComponent.unload();
+    this.onClosed?.();
+  }
+
+  /** Flushes any pending autosave (used by vault-session expiry before closing). */
+  flushPendingSave(): Promise<boolean> {
+    return this.flushSave();
   }
 
   /** Route every close path (Esc, backdrop, Done) through the save queue. */
@@ -2490,11 +2498,15 @@ export class MyBoardNoteModal extends Modal {
       }
       this.setStatus('Saving…');
       try {
-        await this.plugin.saveEditorNote(
+        const saved = await this.plugin.saveEditorNote(
           this.draft,
           [...this.pendingFiles],
           [...this.removedPaths],
         );
+        if (!saved) {
+          this.setStatus(t('editor.saveFailed'));
+          return false;
+        }
         this.pendingFiles = [];
         this.removedPaths = [];
         const stored = this.plugin.noteById(this.draft.id);

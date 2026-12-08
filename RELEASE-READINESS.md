@@ -1,14 +1,14 @@
-# My Board 0.0.10 — release-readiness assessment
+# My Board 0.0.11 — release-readiness assessment
 
-**Assessment: controlled-beta candidate, not yet approved for unrestricted public release.**
-0.0.10 (“Transaction and Import Integrity”) closes the integration residuals
-from the independent 0.0.8 review: operation-specific save receipts,
-collision-safe Markdown ZIP import, small-vault wipe protection, linear
-authorization lookups, fail-closed backup coverage of the Removed staging
-folder, and backup failure-injection tests. (0.0.9 was a one-line user-fix
-release for quick-view image alignment.) No new features. The remaining
-blockers are platform/evidence validation (see “Outstanding”), not known
-code defects.
+**Assessment: public controlled beta on GitHub; not yet approved for unrestricted public release or Community Plugin Directory submission.**
+0.0.10 was published 2026-12-08 (commit `3ada4e9`, tag `0.0.10`; CI and
+Release workflows passed, assets attached). 0.0.11 (“Private Vault
+Integrity”) rebuilds the private visibility gate around one access
+authority and a real session lifecycle, closes the 0.0.10 review's
+ZIP-import transaction gap, and syncs table-layout selection. No new
+features. (0.0.9 was a one-line user-fix release for quick-view image
+alignment.) The remaining blockers are platform/evidence validation (see
+“Outstanding”), not known code defects.
 
 This document is the single authoritative status report. Historical detail
 lives in `CHANGELOG.md` and in the incident note at the bottom of this file.
@@ -17,7 +17,8 @@ lives in `CHANGELOG.md` and in the incident note at the bottom of this file.
 
 | Field | Value |
 | --- | --- |
-| Version | 0.0.10 (manifest.json, package.json, versions.json, bundle banner all synchronized) |
+| Version | 0.0.11 (manifest.json, package.json, versions.json, bundle banner all synchronized) |
+| Published | 0.0.10 on GitHub (`siebengestirn/my-board`, commit `3ada4e9`); 0.0.11 pending tag |
 | Plugin id | `my-board` |
 | minAppVersion | 1.11.4 |
 | Author | Kartik Jangid |
@@ -107,18 +108,31 @@ limitations covered by the flow/quote/block regression fixtures.
 | Oversized ZIP read escaped the import error handler | Archive reading moved inside the try block; compressed cap is device-adaptive (quarter cap on ≤4-core devices) | `importNotesFile`, `readArchiveFileBytes` |
 | User-reported: selecting a note glitched (full board rebuilt on every toggle) | Selection toggles, select-all, clear-selection, and Escape now sync card classes/check buttons and the bulk toolbar in place; card DOM, scroll, images, and focus are preserved | Source regression in `test/performance.test.ts`; live node-identity probe |
 
+### 0.0.10 review residuals (closed in 0.0.11)
+
+| Finding | Fix | Evidence |
+| --- | --- | --- |
+| Private notes escaped via command exports, Google Keep push, reminder notifications, version history/restore, whiteboards, automations, focus queue, clipboard/share | Central `canAccessNote`/`requireNoteAccess` authority wired into every path; exports and Keep push exclude private notes outright (push also excludes edit-locked); reminders skip private notes silently; editor/history/whiteboard/restore gate on the unlocked session | Behavioral load test (real view filtering + export-csv exclusion through the real command) |
+| Five-minute unlock was a timestamp check with no active expiry | Actual session lifecycle: lock timer on unlock, immediate lock on app backgrounding, explicit **Lock private vault** command, single-flight unlock prompts; expiry flushes a private editor while still unlocked, then closes private editor/whiteboard/history and re-renders all views behind the lock screen | Session code paths + live command registration probe |
+| Private label could be renamed/deleted, breaking the flag/tag agreement | Reserved system label: rename/delete refused, never entered into the ordinary label registry, hidden from the ordinary sidebar list (the vault entry remains) | `renameLabel`/`deleteLabel` guards, registry + sidebar filtering |
+| Private status not reconstructed from Markdown (tag-only files loaded visible) | Canonical normalization: flag OR Private tag (any locale) vaults the note | Storage load test (tag-only file loads `privateNote: true`) |
+| PIN setup could appear to succeed without persisting | `setPrivatePin` returns persistence success; setup refuses to unlock when the verifier did not save | `requirePrivateUnlock` setup path |
+| Markdown ZIP import TOCTOU overwrite + partial-import leftovers | Exclusive creation via the Vault API (serialized, fails instead of overwriting if a destination appeared since preflight) with rollback of only this import's created files on any failure | Load test: collision preservation + mid-import failure rollback |
+| Table-layout selection invisible | `syncSelectionDom` also syncs `.mb-db-row` selected state (`aria-selected` + accent bar) | View sync code + CSS rule |
+| Duplicate stale JSDoc above `toggleSelectAllVisible` | Removed | Source |
+
 ## Verification (this environment, clean build)
 
 | Check | Result |
 | --- | --- |
-| `npm run check` (typecheck incl. `test/`+`scripts/`, production build, tests) | **216/216 tests pass** |
-| `npm run lint` (`eslint src test scripts`) | **0 errors** (165 advisory warnings; disposition below) |
+| `npm run check` (typecheck incl. `test/`+`scripts/`, production build, tests) | **219/219 tests pass** |
+| `npm run lint` (`eslint src test scripts`) | **0 errors** (185 advisory warnings; disposition below) |
 | `npm run validate` | Passes (0.0.10 synchronization) |
 | Stress suites (`stress-all.mjs`, `whiteboard-stress.mjs`) | Pass |
 | Storage YAML fidelity | Real YAML parser in the test harness; hand-written Obsidian YAML fixtures |
-| Live vault reload (Obsidian 1.15.1, hash-snapshot compared) | 0.0.5: 1,986 files, counts unchanged, **0 added/missing/changed** across reload; 0.0.6 and 0.0.7 re-verified identically (0.0.7 also exercised the pre-upgrade backup on first run) |
+| Live vault reload (Obsidian 1.15.1, hash-snapshot compared) | 0.0.5: 1,986 files, **0 added/missing/changed**; 0.0.10: 1,987 files, 0 changed, private-view filter and selection node-identity probes pass; 0.0.11: 1,990 files, 0 changed, pre-upgrade backup created and verified on first run |
 
-**Lint warning disposition (165 warnings, 0 errors):** production-source
+**Lint warning disposition (185 warnings, 0 errors):** production-source
 warnings are advisory Obsidian popout-window compatibility notices
 (`prefer-active-doc` ×32, `no-global-this`, window timers, vault-delete
 preference on permanent deletion) plus two deprecation notices — migrating
@@ -162,9 +176,12 @@ are suppressed; the gate is zero errors with the list visible.
 ## Release procedure
 
 1. `npm ci && npm run check && npm run lint && npm run validate` — all clean.
-2. Attach `main.js`, `manifest.json`, `styles.css` individually to the GitHub
-   release tagged exactly `0.0.9`.
+2. Commit to `main` in the upstream repo (`files/my-board`), push, then tag
+   exactly the manifest version (e.g. `0.0.11`) and push the tag: the
+   Release workflow verifies the tag, builds, and attaches `main.js`,
+   `manifest.json`, and `styles.css` to the GitHub release.
 3. Submit to the Obsidian Community Plugin Directory only after the
    outstanding validation items above are dispositioned.
 
-Nothing has been committed or pushed.
+Published: 0.0.10 on GitHub (commit `3ada4e9`, workflows green). This
+0.0.11 tree is committed locally in the upstream repo pending its tag.

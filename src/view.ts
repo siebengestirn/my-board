@@ -15,6 +15,7 @@ import {
 
 import {
   cloneNote,
+  isPrivateTagLabel,
   makeNote,
   matchesStructuralFilters,
   noteDisplayTitle,
@@ -577,7 +578,11 @@ export class MyBoardView extends ItemView {
       'mb-add-label',
     );
 
-    const labels = [...this.plugin.data.labels].sort((a, b) => a.localeCompare(b, getLocale()));
+    // The Private tag is reserved: the sidebar already has the Private
+    // vault entry, so it never appears as an ordinary user label.
+    const labels = [...this.plugin.data.labels]
+      .filter((label) => !isPrivateTagLabel(label))
+      .sort((a, b) => a.localeCompare(b, getLocale()));
     if (!labels.length) {
       sidebar.createDiv({ cls: 'mb-no-labels', text: t('sidebar.noLabels') });
     }
@@ -2421,6 +2426,13 @@ export class MyBoardView extends ItemView {
         }
       }
     }
+    if (this.notesHost) {
+      for (const row of this.notesHost.querySelectorAll<HTMLElement>('.mb-db-row[data-note-id]')) {
+        const selected = this.selected.has(row.dataset.noteId ?? '');
+        row.toggleClass('is-selected', selected);
+        row.setAttribute('aria-selected', String(selected));
+      }
+    }
     if (this.bulkToolbarEl) {
       this.bulkToolbarEl.toggleClass('is-visible', this.selected.size > 0);
       this.renderBulkToolbar(this.bulkToolbarEl);
@@ -3261,7 +3273,6 @@ export class MyBoardView extends ItemView {
   // Keyboard
   // ---------------------------------------------------------------------------
 
-  /** Selects every note in the current filter/search and focuses the first. */
   /**
    * Toggles select-all for the current view: first press selects every
    * visible note, pressing again clears exactly those notes (undo).

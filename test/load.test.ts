@@ -2,6 +2,8 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createRequire } from 'node:module';
 
+import { createZipBytes } from '../src/tables';
+
 const require = createRequire(import.meta.url);
 
 async function waitForStorageInitialization(plugin: {
@@ -12,6 +14,77 @@ async function waitForStorageInitialization(plugin: {
     await new Promise<void>((resolve) => setTimeout(resolve, 0));
   }
   assert.equal(plugin.storageInitializationFinished, true, 'deferred Markdown scan should settle');
+}
+
+/** Loads the real bundle plugin against a fresh mock vault with seeded JSON notes. */
+async function loadPluginWithNotes(notes: Array<Record<string, unknown>>) {
+  const { obsidian, makeVault, registry } = installObsidianMock();
+  const Module = require('node:module');
+  const originalLoad = Module._load;
+  Module._load = function (request: string, parent: any, isMain: boolean) {
+    if (request === 'obsidian') return obsidian;
+    return originalLoad.call(this, request, parent, isMain);
+  };
+  (globalThis as any).window = {
+    setTimeout: (callback: () => void, delay = 0) =>
+      delay > 0 ? 0 : (globalThis.setTimeout(callback, delay) as any as number),
+    clearTimeout: (timer: number) => globalThis.clearTimeout(timer),
+    setInterval: () => 1,
+    clearInterval: () => undefined,
+    requestAnimationFrame: () => 0,
+  };
+  (globalThis as any).HTMLElement = class HTMLElement {};
+  const module = require('../main.js');
+  const PluginClass = module.default ?? module;
+  const vault = makeVault();
+  const app = {
+    workspace: {
+      getLeavesOfType: () => [],
+      detachLeavesOfType: () => undefined,
+      revealLeaf: async () => undefined,
+      getLeaf: () => ({ setViewState: async () => undefined }),
+      onLayoutReady: (callback: () => void) => callback(),
+      on: () => ({ unsubscribe: () => undefined }),
+      activeLeaf: null,
+      getMostRecentLeaf: () => null,
+    },
+    vault,
+  };
+  const plugin = new PluginClass(app, { id: 'my-board', version: '0.0.10' });
+  (plugin as any).stored = { notes, labels: [] };
+  await plugin.onload();
+  await waitForStorageInitialization(plugin);
+  const cleanup = (): void => {
+    Module._load = originalLoad;
+    delete (globalThis as any).window;
+    delete (globalThis as any).HTMLElement;
+  };
+  return { plugin, vault, registry, app, cleanup };
+}
+
+function markdownNoteFile(id: string, title: string, updatedAt = 1700000001000): Uint8Array {
+  const text = [
+    '---',
+    'my-board: 1',
+    `id: "${id}"`,
+    `title: "${title}"`,
+    'created: 1700000000000',
+    `updated: ${updatedAt}`,
+    'color: default',
+    'pinned: false',
+    'archived: false',
+    'trashed: false',
+    'labels:',
+    'checklist:',
+    'attachments:',
+    'reminderRepeat: "none"',
+    'sortOrder: -1700000001000',
+    '---',
+    '',
+    `${title} body.`,
+    '',
+  ].join('\n');
+  return new TextEncoder().encode(text);
 }
 
 /**
@@ -231,7 +304,14 @@ function installObsidianMock() {
         file.path = next;
         files.set(next, entry);
       },
-      async createBinary() {},
+      async createBinary(path: string, data: ArrayBuffer) {
+        const file = new TFile(path);
+        files.set(path, {
+          file,
+          content: new TextDecoder().decode(new Uint8Array(data)),
+        });
+        return file;
+      },
       adapter: {
         async list(path: string) {
           const prefix = path ? `${path}/` : '';
@@ -950,6 +1030,142 @@ test('vault changes made during the initial scan are replayed after it', async (
     delete require.cache[require.resolve('../main.js')];
     delete (globalThis as any).window;
     delete (globalThis as any).HTMLElement;
+  }
+});
+
+test('private view behavioral filtering through the real view', async () => {
+  const { plugin, registry, app, cleanup } = await loadPluginWithNotes([
+    {
+      id: 'pub-1',
+      title: 'Public',
+      text: 'public body',
+      createdAt: 1700000000000,
+      updatedAt: 1700000001000,
+      sortOrder: 1,
+    },
+    {
+      id: 'priv-1',
+      title: 'Private active',
+      text: 'secret body',
+      privateNote: true,
+      createdAt: 1700000000000,
+      updatedAt: 1700000002000,
+      sortOrder: 2,
+    },
+    {
+      id: 'priv-arch',
+      title: 'Private archived',
+      text: 'archived secret',
+      privateNote: true,
+      archived: true,
+      createdAt: 1700000000000,
+      updatedAt: 1700000003000,
+      sortOrder: 3,
+    },
+    {
+      id: 'priv-trash',
+      title: 'Private trashed',
+      text: 'trashed secret',
+      privateNote: true,
+      trashed: true,
+      createdAt: 1700000000000,
+      updatedAt: 1700000004000,
+      sortOrder: 4,
+    },
+  ]);
+  try {
+    const factory = registry.views.get('my-board-view') as any;
+    assert.ok(factory, 'view factory registered');
+    const view = factory({ app });
+    const idsFor = (filter: string): string[] => {
+      (view as any).filter = filter;
+      (view as any).searchText = '';
+      return (view as any)
+        .getVisibleNotes()
+        .map((note: any) => note.id)
+        .sort();
+    };
+    assert.deepEqual(idsFor('private'), ['priv-1', 'priv-arch']);
+    assert.deepEqual(idsFor('notes'), ['pub-1']);
+    assert.deepEqual(idsFor('archive'), []);
+    assert.deepEqual(idsFor('trash'), [], 'private notes stay out of the ordinary Trash view');
+
+    // Command-palette exports exclude private notes even while locked.
+    const exportCsv = registry.commands.get('export-csv');
+    assert.ok(exportCsv, 'export-csv command registered');
+    (exportCsv as any).callback();
+    let csvContent = '';
+    for (let i = 0; i < 50 && !csvContent; i += 1) {
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      for (const file of (plugin as any).app.vault.getFiles()) {
+        if (file.path.endsWith('.csv')) {
+          csvContent = await (plugin as any).app.vault.adapter.read(file.path);
+        }
+      }
+    }
+    assert.ok(csvContent.includes('Public'), 'export includes the ordinary note');
+    assert.ok(!csvContent.includes('Private active'), 'export excludes the locked private note');
+  } finally {
+    cleanup();
+  }
+});
+
+test('markdown ZIP import never overwrites and rolls back on failure', async () => {
+  // Collision behavior: existing file preserved, imported names uniquified,
+  // duplicate basenames in distinct folders both survive.
+  const first = await loadPluginWithNotes([]);
+  try {
+    await first.vault.adapter.write('My Board/Overview.md', 'ORIGINAL CONTENT');
+    const zip = await createZipBytes([
+      { name: 'Overview.md', data: markdownNoteFile('imp-1', 'Imported overview') },
+      { name: 'sub/Overview.md', data: markdownNoteFile('imp-2', 'Sub overview') },
+    ]);
+    await (first.plugin as any).importZipNotes(zip, 'test.zip');
+    assert.equal(
+      await first.vault.adapter.read('My Board/Overview.md'),
+      'ORIGINAL CONTENT',
+      'existing note file untouched',
+    );
+    assert.equal(await first.vault.adapter.exists('My Board/Overview (imported).md'), true);
+    assert.equal(await first.vault.adapter.exists('My Board/sub/Overview.md'), true);
+  } finally {
+    first.cleanup();
+  }
+
+  // Rollback: a failure on the second create removes the first file this
+  // import created and leaves pre-existing files intact.
+  const second = await loadPluginWithNotes([]);
+  try {
+    await second.vault.adapter.write('My Board/Keep.md', 'KEEP ME');
+    const zip = await createZipBytes([
+      { name: 'a-first.md', data: markdownNoteFile('rb-1', 'First') },
+      { name: 'b-second.md', data: markdownNoteFile('rb-2', 'Second') },
+      { name: 'c-third.md', data: markdownNoteFile('rb-3', 'Third') },
+    ]);
+    const originalCreate = second.vault.create.bind(second.vault);
+    let creates = 0;
+    second.vault.create = async (...args: any[]) => {
+      creates += 1;
+      if (creates === 2) throw new Error('simulated create failure');
+      return (originalCreate as any)(...args);
+    };
+    await assert.rejects(
+      () => (second.plugin as any).importZipNotes(zip, 'rollback.zip'),
+      /simulated create failure/,
+    );
+    assert.equal(
+      await second.vault.adapter.exists('My Board/a-first.md'),
+      false,
+      'first imported file rolled back',
+    );
+    assert.equal(
+      await second.vault.adapter.exists('My Board/Keep.md'),
+      true,
+      'pre-existing file intact',
+    );
+    assert.equal(await second.vault.adapter.read('My Board/Keep.md'), 'KEEP ME');
+  } finally {
+    second.cleanup();
   }
 });
 

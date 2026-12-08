@@ -124,6 +124,8 @@
   "command.export-csv": "Export notes as CSV",
   "command.import-docx": "Import Word document (.docx)",
   "command.open-settings": "Open My Board settings",
+  "command.lockPrivateVault": "Lock private vault",
+  "notice.privateLabelReserved": "The Private label is reserved and cannot be renamed or deleted.",
   "command.google-pull": "Google Keep: pull latest changes",
   "command.google-push": "Google Keep: push local changes",
   "command.import-notes-file": "Import notes file (JSON/HTML/TXT/MD/ZIP)",

@@ -808,6 +808,47 @@ test('hand-written Obsidian YAML frontmatter survives load, edit and reload', as
   }
 });
 
+test('the Private label alone reconstructs private status on load', async () => {
+  const vault = fakeVault();
+  const restore = installObsidianMock(vault);
+  try {
+    const { NoteFileStore } = await import('../src/storage');
+    const store = new NoteFileStore({ vault } as never, 'My Board');
+    await vault.createFolder('My Board');
+    // Externally edited file: Private tag present, privateNote flag absent.
+    await vault.adapter.write(
+      'My Board/Tagged (tagged12).md',
+      [
+        '---',
+        'my-board: 1',
+        'id: tagged-1',
+        'title: Tagged only',
+        'created: 1700000000000',
+        'updated: 1700000001000',
+        'color: default',
+        'pinned: false',
+        'archived: false',
+        'trashed: false',
+        'labels:',
+        '  - Private',
+        'checklist:',
+        'attachments:',
+        'reminderRepeat: none',
+        'sortOrder: -1700000001000',
+        '---',
+        '',
+        'Tagged body.',
+        '',
+      ].join('\n'),
+    );
+    const loaded = await store.load();
+    assert.equal(loaded.notes.length, 1);
+    assert.equal(loaded.notes[0].privateNote, true, 'Private tag alone vaults the note');
+  } finally {
+    restore();
+  }
+});
+
 test('foreign Obsidian frontmatter survives adoption, edits and a reload', async () => {
   const vault = fakeVault();
   const restore = installObsidianMock(vault);

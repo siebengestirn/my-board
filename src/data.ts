@@ -156,6 +156,12 @@ function normalizeAttachments(value: unknown): Note['attachments'] {
     .filter((item) => !!item.path);
 }
 
+/** True when a label is the private-vault tag (English or active-locale spelling). */
+export function isPrivateTagLabel(label: string): boolean {
+  const value = label.trim().toLocaleLowerCase();
+  return value === 'private' || value === t('private.tag').trim().toLocaleLowerCase();
+}
+
 /**
  * Normalize one note-like object. Returns null for non-objects so callers can
  * safely filter imported JSON, frontmatter, or a whole board file.
@@ -213,7 +219,12 @@ export function normalizeNote(rawNote: unknown, index = 0): Note | null {
     trashedAt: asOptionalNumber(rawNote.trashedAt) ?? (trashed ? Date.now() : undefined),
     trashedFromArchived: !!rawNote.trashedFromArchived || (trashed && !!rawNote.archived),
     locked: !!rawNote.locked,
-    privateNote: !!rawNote.privateNote,
+    // Canonical private rule: the flag OR the Private tag (either signal,
+    // in any locale spelling) vaults the note. An externally edited file
+    // carrying only the tag must not load as a visible ordinary note.
+    privateNote:
+      !!rawNote.privateNote ||
+      validStringArray(rawNote.labels).some((label) => isPrivateTagLabel(label)),
     ...(isRecord(rawNote.extraFrontmatter)
       ? { extraFrontmatter: { ...rawNote.extraFrontmatter } }
       : {}),

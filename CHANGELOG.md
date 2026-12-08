@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.0.11 — Private Vault integrity
+
+No new features. The private visibility gate is now enforced consistently across the whole app, with a real session lifecycle.
+
+- **Central access authority:** one `canAccessNote`/`requireNoteAccess` gate now covers editor opening, whiteboards, version history and restoration, clipboard copy, sharing, exports, automations, and the focus queue. Command-palette exports and Google Keep pushes exclude private (and, for push, edit-locked) notes entirely; reminders never surface private titles/previews in notifications; automations and focus ranking skip private notes while the vault is locked.
+- **Real five-minute session expiry:** unlocking starts a lock timer (and backgrounding the app locks immediately). Expiry flushes a private editor's pending save while still unlocked, then closes private editor/whiteboard/history surfaces, clears the session, and re-renders every view behind the lock screen. Unlocking is single-flight, and an explicit **Lock private vault** command ends the session on demand. PIN changes now verify persistence before reporting success.
+- **Canonical private state:** normalization derives `privateNote` from the flag OR the Private tag (any locale spelling), so an externally edited file carrying only the tag loads vaulted. The Private label is reserved: it cannot be renamed or deleted, is never added to the ordinary label registry, and no longer appears as an ordinary sidebar label (the vault has its own entry).
+- **Database selection sync:** select-all and toggles now highlight `.mb-db-row` rows (with `aria-selected`) in table layout, matching card behavior.
+- Repository-wide comment audit completed (18 violations corrected, one tautology removed, re-audit clean aside from false positives).
+
 ## 0.0.10 — Transaction and import integrity
 
 Closes the integration residuals from the independent 0.0.8 review. No new features.

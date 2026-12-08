@@ -19,6 +19,7 @@ import {
 
 import {
   cloneNote,
+  isPrivateTagLabel,
   makeNote,
   mergeBoardMeta,
   normalizeData,
@@ -369,7 +370,7 @@ export default class MyBoardPlugin extends Plugin {
       name: t('command.export-csv'),
       callback: () =>
         void this.exportNotes(
-          this.data.notes.filter((note) => !note.trashed),
+          this.data.notes.filter((note) => !note.trashed && !note.privateNote),
           'csv',
         ),
     });
@@ -382,6 +383,11 @@ export default class MyBoardPlugin extends Plugin {
       id: 'open-settings',
       name: t('command.open-settings'),
       callback: () => this.openSettings(),
+    });
+    this.addCommand({
+      id: 'lock-private-vault',
+      name: t('command.lockPrivateVault'),
+      callback: () => void this.lockVaultSession(),
     });
     this.addCommand({
       id: 'google-pull',
@@ -413,7 +419,7 @@ export default class MyBoardPlugin extends Plugin {
       name: t('command.export-enex'),
       callback: () =>
         void this.exportNotesByFormat(
-          this.data.notes.filter((note) => !note.trashed),
+          this.data.notes.filter((note) => !note.trashed && !note.privateNote),
           'enex',
         ),
     });
@@ -422,7 +428,7 @@ export default class MyBoardPlugin extends Plugin {
       name: t('command.export-tex'),
       callback: () =>
         void this.exportNotesByFormat(
-          this.data.notes.filter((note) => !note.trashed),
+          this.data.notes.filter((note) => !note.trashed && !note.privateNote),
           'tex',
         ),
     });
@@ -431,7 +437,7 @@ export default class MyBoardPlugin extends Plugin {
       name: t('command.export-bib'),
       callback: () =>
         void this.exportNotesByFormat(
-          this.data.notes.filter((note) => !note.trashed),
+          this.data.notes.filter((note) => !note.trashed && !note.privateNote),
           'bib',
         ),
     });
@@ -440,21 +446,24 @@ export default class MyBoardPlugin extends Plugin {
       name: t('command.export-pdf'),
       callback: () =>
         void this.exportNotesByFormat(
-          this.data.notes.filter((note) => !note.trashed),
+          this.data.notes.filter((note) => !note.trashed && !note.privateNote),
           'pdf',
         ),
     });
     this.addCommand({
       id: 'export-docx',
       name: t('command.export-docx'),
-      callback: () => void this.exportNotesAsDocx(this.data.notes.filter((note) => !note.trashed)),
+      callback: () =>
+        void this.exportNotesAsDocx(
+          this.data.notes.filter((note) => !note.trashed && !note.privateNote),
+        ),
     });
     this.addCommand({
       id: 'export-html',
       name: t('command.export-html'),
       callback: () =>
         void this.exportNotesByFormat(
-          this.data.notes.filter((note) => !note.trashed),
+          this.data.notes.filter((note) => !note.trashed && !note.privateNote),
           'html',
         ),
     });
@@ -463,7 +472,7 @@ export default class MyBoardPlugin extends Plugin {
       name: t('command.export-json'),
       callback: () =>
         void this.exportNotesByFormat(
-          this.data.notes.filter((note) => !note.trashed),
+          this.data.notes.filter((note) => !note.trashed && !note.privateNote),
           'json',
         ),
     });
@@ -472,7 +481,7 @@ export default class MyBoardPlugin extends Plugin {
       name: t('command.export-txt'),
       callback: () =>
         void this.exportNotesByFormat(
-          this.data.notes.filter((note) => !note.trashed),
+          this.data.notes.filter((note) => !note.trashed && !note.privateNote),
           'txt',
         ),
     });
@@ -481,7 +490,7 @@ export default class MyBoardPlugin extends Plugin {
       name: t('command.export-mdzip'),
       callback: () =>
         void this.exportNotesByFormat(
-          this.data.notes.filter((note) => !note.trashed),
+          this.data.notes.filter((note) => !note.trashed && !note.privateNote),
           'mdzip',
         ),
     });
@@ -490,7 +499,7 @@ export default class MyBoardPlugin extends Plugin {
       name: t('command.export-ods'),
       callback: () =>
         void this.exportNotesByFormat(
-          this.data.notes.filter((note) => !note.trashed),
+          this.data.notes.filter((note) => !note.trashed && !note.privateNote),
           'ods',
         ),
     });
@@ -499,7 +508,7 @@ export default class MyBoardPlugin extends Plugin {
       name: t('command.export-xls'),
       callback: () =>
         void this.exportNotesByFormat(
-          this.data.notes.filter((note) => !note.trashed),
+          this.data.notes.filter((note) => !note.trashed && !note.privateNote),
           'xls',
         ),
     });
@@ -508,7 +517,7 @@ export default class MyBoardPlugin extends Plugin {
       name: t('command.export-xlsx'),
       callback: () =>
         void this.exportNotes(
-          this.data.notes.filter((note) => !note.trashed),
+          this.data.notes.filter((note) => !note.trashed && !note.privateNote),
           'xlsx',
         ),
     });
@@ -518,6 +527,14 @@ export default class MyBoardPlugin extends Plugin {
     this.registerInterval(
       window.setInterval(() => void this.purgeExpiredTrash(true), 60 * 60 * 1000),
     );
+    this.register(() => {
+      if (this.vaultLockTimer !== null) window.clearTimeout(this.vaultLockTimer);
+    });
+    if (typeof document !== 'undefined') {
+      this.registerDomEvent(document, 'visibilitychange', () => {
+        if (document.hidden && this.isVaultUnlocked()) void this.lockVaultSession();
+      });
+    }
     // Obsidian loads plugins before the vault/workspace is fully ready. Defer
     // the Markdown scan until layout-ready: create events may be emitted for
     // every existing file during vault load, and subscribing then would storm
@@ -1065,6 +1082,8 @@ export default class MyBoardPlugin extends Plugin {
     let changed = false;
     for (const note of this.data.notes) {
       for (const label of note.labels) {
+        // The Private tag is a reserved system label, never a registry entry.
+        if (this.isPrivateTag(label)) continue;
         if (
           !this.data.labels.some(
             (existing) => existing.toLocaleLowerCase() === label.toLocaleLowerCase(),
@@ -1644,11 +1663,23 @@ export default class MyBoardPlugin extends Plugin {
     if (!state.enabledAt) state.enabledAt = Date.now();
     const enabledAt = state.enabledAt;
 
+    // Private and edit-locked notes never push, unlocked or not: a note
+    // vaulted after an earlier sync keeps its existing remote copy (push
+    // exclusion cannot delete it), but no new private content is uploaded.
     const updates = this.data.notes.filter(
-      (note) => note.syncId && note.updatedAt > (state.remote[note.syncId]?.u ?? 0),
+      (note) =>
+        note.syncId &&
+        !note.privateNote &&
+        !note.locked &&
+        note.updatedAt > (state.remote[note.syncId]?.u ?? 0),
     );
     const creates = this.data.notes.filter(
-      (note) => !note.syncId && !note.trashed && note.createdAt >= enabledAt,
+      (note) =>
+        !note.syncId &&
+        !note.trashed &&
+        !note.privateNote &&
+        !note.locked &&
+        note.createdAt >= enabledAt,
     );
     const candidates = [...creates, ...updates];
     if (!candidates.length) {
@@ -1784,6 +1815,7 @@ export default class MyBoardPlugin extends Plugin {
       new Notice(t('notice.versionUnreadable'));
       return false;
     }
+    if (version.privateNote && !(await this.requirePrivateUnlock())) return false;
     const when = friendlyDate(new Date(version.updatedAt).toISOString());
     version.id = noteId;
     await this.saveEditorNote(version, [], []);
@@ -1798,7 +1830,18 @@ export default class MyBoardPlugin extends Plugin {
       new Notice(t('notice.lockedEditBlocked'));
       return;
     }
-    new NoteHistoryModal(this.app, this, noteId).open();
+    if (note?.privateNote && !this.isVaultUnlocked()) {
+      void this.requirePrivateUnlock().then((ok) => {
+        if (ok) this.openVersionHistory(noteId);
+      });
+      return;
+    }
+    const modal = new NoteHistoryModal(this.app, this, noteId);
+    modal.onClosed = () => {
+      if (this.activeHistoryModal === modal) this.activeHistoryModal = null;
+    };
+    this.activeHistoryModal = modal;
+    modal.open();
   }
 
   /** Import a Word document as a Markdown note with the original attached. */
@@ -2086,6 +2129,7 @@ export default class MyBoardPlugin extends Plugin {
 
   /** Copy a note as rich text (HTML) so it pastes formatted into Docs/Word/OneNote. */
   async copyNoteAsRichText(note: Note): Promise<void> {
+    if (!(await this.requireNoteAccess(note))) return;
     const checklistMd = note.checklist.length
       ? '\n\n' +
         note.checklist
@@ -2268,11 +2312,26 @@ export default class MyBoardPlugin extends Plugin {
   }
 
   openEditor(note: Note, initialFiles: File[] = []): void {
+    if (note.privateNote && !this.isVaultUnlocked()) {
+      void this.requirePrivateUnlock().then((ok) => {
+        if (ok) this.openEditor(note, initialFiles);
+      });
+      return;
+    }
     if (note.whiteboard) {
       this.openWhiteboard(note);
       return;
     }
-    new MyBoardNoteModal(this.app, this, note, initialFiles).open();
+    const modal = new MyBoardNoteModal(this.app, this, note, initialFiles);
+    modal.onClosed = () => {
+      if (this.activeEditor === modal) {
+        this.activeEditor = null;
+        this.activeEditorNoteId = null;
+      }
+    };
+    this.activeEditor = modal;
+    this.activeEditorNoteId = note.id;
+    modal.open();
   }
 
   /** Vault path of a whiteboard note's sidecar layout file. */
@@ -2382,6 +2441,12 @@ export default class MyBoardPlugin extends Plugin {
   openWhiteboard(note: Note): void {
     if (note.locked) {
       new Notice(t('notice.lockedEditBlocked'));
+      return;
+    }
+    if (note.privateNote && !this.isVaultUnlocked()) {
+      void this.requirePrivateUnlock().then((ok) => {
+        if (ok) this.openWhiteboard(note);
+      });
       return;
     }
     const modal = new WhiteboardModal(this.app, this, cloneNote(note));
@@ -2639,6 +2704,7 @@ export default class MyBoardPlugin extends Plugin {
 
   /** Share one note via the platform share sheet, or copy it for pasting. */
   async shareNote(note: Note): Promise<void> {
+    if (!(await this.requireNoteAccess(note))) return;
     const lines: string[] = [];
     if (note.title.trim()) lines.push(note.title.trim());
     if (note.text.trim()) lines.push(note.text.trim());
@@ -3131,10 +3197,32 @@ export default class MyBoardPlugin extends Plugin {
         }
       }
     }
+    // Exclusive creation through the Vault API (serialized operations;
+    // create fails rather than overwriting if a destination appeared since
+    // preflight, e.g. via vault sync). On any failure, roll back only the
+    // files this import created — never pre-existing vault files.
+    const created: string[] = [];
     let count = 0;
-    for (const entry of planned) {
-      await adapter.write(entry.dest, entry.content);
-      count += 1;
+    try {
+      for (const entry of planned) {
+        await this.app.vault.create(entry.dest, entry.content);
+        created.push(entry.dest);
+        count += 1;
+      }
+    } catch (error) {
+      for (const dest of created.reverse()) {
+        const file = this.app.vault.getAbstractFileByPath(dest);
+        if (file instanceof TFile) {
+          if (typeof this.app.fileManager?.trashFile === 'function') {
+            await this.app.fileManager.trashFile(file).catch(() => undefined);
+          } else {
+            await this.app.vault.delete(file, true).catch(() => undefined);
+          }
+        } else {
+          await adapter.remove(dest).catch(() => undefined);
+        }
+      }
+      throw error;
     }
     new Notice(
       count
@@ -3184,7 +3272,9 @@ export default class MyBoardPlugin extends Plugin {
   // Note mutations
   // ---------------------------------------------------------------------------
 
-  async saveEditorNote(note: Note, pendingFiles: File[], removedPaths: string[]): Promise<void> {
+  async saveEditorNote(note: Note, pendingFiles: File[], removedPaths: string[]): Promise<boolean> {
+    const existing = this.noteById(note.id);
+    if ((existing?.privateNote || note.privateNote) && !this.isVaultUnlocked()) return false;
     const attachments = note.attachments.filter(
       (attachment) => !removedPaths.includes(attachment.path),
     );
@@ -3232,6 +3322,7 @@ export default class MyBoardPlugin extends Plugin {
     }
 
     for (const label of storedAfterSave?.labels ?? note.labels) {
+      if (this.isPrivateTag(label)) continue;
       if (
         !this.data.labels.some(
           (existing) => existing.toLocaleLowerCase() === label.toLocaleLowerCase(),
@@ -3247,6 +3338,7 @@ export default class MyBoardPlugin extends Plugin {
       deletedIds: [],
     });
     this.refreshViews();
+    return true;
   }
 
   /** Cycle a note's card size override: auto → compact → medium → large → auto. */
@@ -3333,10 +3425,61 @@ export default class MyBoardPlugin extends Plugin {
   private vaultUnlockedUntil = 0;
   private pinFailureCount = 0;
   private pinBlockedUntil = 0;
+  private vaultLockTimer: number | null = null;
+  private unlockInFlight: Promise<boolean> | null = null;
+  private activeEditor: MyBoardNoteModal | null = null;
+  private activeEditorNoteId: string | null = null;
+  private activeHistoryModal: NoteHistoryModal | null = null;
 
   /** True while a recent successful unlock covers this device session. */
   isVaultUnlocked(): boolean {
     return Date.now() < this.vaultUnlockedUntil;
+  }
+
+  /** Central private-access authority: unlocked session covers private notes. */
+  canAccessNote(note: Note): boolean {
+    return !note.privateNote || this.isVaultUnlocked();
+  }
+
+  /** Gates a private note behind the PIN prompt; resolves false on cancel. */
+  async requireNoteAccess(note: Note): Promise<boolean> {
+    if (this.canAccessNote(note)) return true;
+    return this.requirePrivateUnlock();
+  }
+
+  private scheduleVaultLockTimer(): void {
+    if (this.vaultLockTimer !== null) window.clearTimeout(this.vaultLockTimer);
+    this.vaultLockTimer = window.setTimeout(() => void this.lockVaultSession(), PRIVATE_UNLOCK_MS);
+  }
+
+  /**
+   * Ends the unlocked session for real: pending private-editor saves flush
+   * while still unlocked, private editor/whiteboard/history surfaces close,
+   * then every view re-renders behind the lock screen.
+   */
+  async lockVaultSession(): Promise<void> {
+    if (this.vaultLockTimer !== null) {
+      window.clearTimeout(this.vaultLockTimer);
+      this.vaultLockTimer = null;
+    }
+    const editor = this.activeEditor;
+    const editorNoteId = this.activeEditorNoteId;
+    if (editor && editorNoteId) {
+      const editorNote = this.noteById(editorNoteId);
+      if (editorNote?.privateNote) {
+        await editor.flushPendingSave().catch(() => false);
+        editor.close();
+      }
+    }
+    this.vaultUnlockedUntil = 0;
+    const whiteboard = this.activeWhiteboard;
+    if (whiteboard) {
+      const boardNote = (whiteboard as unknown as { note?: Note }).note;
+      if (boardNote?.privateNote) whiteboard.close();
+    }
+    this.activeHistoryModal?.close();
+    this.activeHistoryModal = null;
+    this.refreshViews();
   }
 
   /** True when a private PIN has been enrolled. */
@@ -3346,8 +3489,7 @@ export default class MyBoardPlugin extends Plugin {
 
   /** True when a label is the private-vault tag (any locale spelling). */
   private isPrivateTag(label: string): boolean {
-    const value = label.trim().toLocaleLowerCase();
-    return value === 'private' || value === t('private.tag').trim().toLocaleLowerCase();
+    return isPrivateTagLabel(label);
   }
 
   /**
@@ -3396,7 +3538,7 @@ export default class MyBoardPlugin extends Plugin {
     return difference === 0;
   }
 
-  private async setPrivatePin(pin: string): Promise<void> {
+  private async setPrivatePin(pin: string): Promise<boolean> {
     if (pin.length < 8) throw new Error('Private PINs must contain at least 8 characters.');
     const salt = [...crypto.getRandomValues(new Uint8Array(16))]
       .map((byte) => byte.toString(16).padStart(2, '0'))
@@ -3404,7 +3546,8 @@ export default class MyBoardPlugin extends Plugin {
     const hash = await this.hashPin(pin, salt);
     this.data.settings.privatePinHash = `pbkdf2-sha256$${PRIVATE_PIN_ITERATIONS}$${salt}$${hash}`;
     delete this.data.settings.privatePinSalt;
-    await this.saveBoard({ kind: 'metadata' });
+    const result = await this.saveBoard({ kind: 'metadata' });
+    return result.metadataPersisted;
   }
 
   private async verifyPrivatePin(pin: string): Promise<boolean> {
@@ -3464,10 +3607,24 @@ export default class MyBoardPlugin extends Plugin {
    */
   async requirePrivateUnlock(): Promise<boolean> {
     if (this.isVaultUnlocked()) return true;
+    if (this.unlockInFlight) return this.unlockInFlight;
+    const attempt = this.runPrivateUnlock();
+    this.unlockInFlight = attempt;
+    try {
+      return await attempt;
+    } finally {
+      if (this.unlockInFlight === attempt) this.unlockInFlight = null;
+    }
+  }
+
+  private async runPrivateUnlock(): Promise<boolean> {
     if (!this.hasPrivatePin()) {
       const pin = await new PrivatePinModal(this.app, 'setup').run();
       if (!pin) return false;
-      await this.setPrivatePin(pin);
+      if (!(await this.setPrivatePin(pin))) {
+        new Notice(t('notice.saveFailed'));
+        return false;
+      }
     } else {
       const pin = await new PrivatePinModal(this.app, 'unlock', {
         verify: (candidate) => this.verifyPrivatePin(candidate),
@@ -3475,6 +3632,7 @@ export default class MyBoardPlugin extends Plugin {
       if (pin === null) return false;
     }
     this.vaultUnlockedUntil = Date.now() + PRIVATE_UNLOCK_MS;
+    this.scheduleVaultLockTimer();
     return true;
   }
 
@@ -3517,6 +3675,7 @@ export default class MyBoardPlugin extends Plugin {
   /** Runs rules over one stored note in place; returns rules fired. */
   private applyAutomationsToStoredNote(note: Note): number {
     if (!this.automationsEnabled() || note.locked) return 0;
+    if (note.privateNote && !this.isVaultUnlocked()) return 0;
     return applyAutomationsToNote(note, this.getAutomationRules(), new Date());
   }
 
@@ -3529,8 +3688,10 @@ export default class MyBoardPlugin extends Plugin {
     }
     const now = new Date();
     const changed = new Map<string, Note>();
+    const vaultUnlocked = this.isVaultUnlocked();
     for (const note of this.data.notes) {
       if (note.trashed || note.locked) continue;
+      if (note.privateNote && !vaultUnlocked) continue;
       const clone = cloneNote(note);
       if (applyAutomationsToNote(clone, rules, now) > 0) changed.set(note.id, clone);
     }
@@ -3556,8 +3717,11 @@ export default class MyBoardPlugin extends Plugin {
 
   /** Opens the ranked, reason-annotated next-actions queue. */
   openFocusQueue(): void {
-    const inbound = buildInboundLinkCounts(this.data.notes);
-    const scores = rankFocusNotes(this.data.notes, new Date(), inbound, 8);
+    const exposedNotes = this.isVaultUnlocked()
+      ? this.data.notes
+      : this.data.notes.filter((note) => !note.privateNote);
+    const inbound = buildInboundLinkCounts(exposedNotes);
+    const scores = rankFocusNotes(exposedNotes, new Date(), inbound, 8);
     new FocusQueueModal(this.app, scores, (noteId) => {
       const note = this.noteById(noteId);
       if (note) this.openEditor(cloneNote(note));
@@ -3888,6 +4052,10 @@ export default class MyBoardPlugin extends Plugin {
   async renameLabel(oldLabel: string, newLabel: string): Promise<boolean> {
     const clean = newLabel.trim();
     if (!clean) return false;
+    if (this.isPrivateTag(oldLabel) || this.isPrivateTag(clean)) {
+      new Notice(t('notice.privateLabelReserved'));
+      return false;
+    }
     if (clean === oldLabel) return true;
     if (
       this.data.labels.some(
@@ -3911,6 +4079,10 @@ export default class MyBoardPlugin extends Plugin {
   }
 
   async deleteLabel(label: string): Promise<void> {
+    if (this.isPrivateTag(label)) {
+      new Notice(t('notice.privateLabelReserved'));
+      return;
+    }
     this.data.labels = this.data.labels.filter((item) => item !== label);
     const changedNotes: Note[] = [];
     for (const note of this.data.notes) {
@@ -4047,7 +4219,9 @@ export default class MyBoardPlugin extends Plugin {
   checkReminders(now = Date.now()): void {
     const changedNotes: Note[] = [];
     for (const note of this.data.notes) {
-      if (note.trashed) continue;
+      // Private notes never surface in notifications (title or preview),
+      // whatever the session state; their reminders stay stored silently.
+      if (note.trashed || note.privateNote) continue;
 
       if (note.reminderAt && !note.reminderNotified) {
         const due = new Date(note.reminderAt).getTime();

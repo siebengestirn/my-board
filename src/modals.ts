@@ -1318,6 +1318,8 @@ const HISTORY_COLOR_DOTS: Record<string, string> = {
  * keeps the outgoing contents as a version too, so it is reversible.
  */
 export class NoteHistoryModal extends Modal {
+  /** Invoked at the end of onClose so the plugin can drop its tracking reference. */
+  onClosed: (() => void) | null = null;
   private readonly plugin: MyBoardPlugin;
   private readonly noteId: string;
   private readonly component = new Component();
@@ -1385,6 +1387,7 @@ export class NoteHistoryModal extends Modal {
     this.contentEl.empty();
     this.contentEl.setAttr('lang', getLocale());
     this.contentEl.setAttr('dir', getLocale() === 'ar' ? 'rtl' : 'ltr');
+    this.onClosed?.();
   }
 
   private async load(): Promise<void> {
